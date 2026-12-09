@@ -64,7 +64,7 @@ A modern, real-time, AJAX-powered Shoutbox extension for phpBB 3.3+, featuring a
 1. Navigate to ACP - Customise - Manage extensions.
 2. Click Disable next to Shoutbox.
 3. Click Delete data to cleanly remove all database tables, user columns, permissions, and configuration entries.
-4. Delete the `extisaacshoutbox` directory from your server.
+4. Delete the `ext/isaac/shoutbox` directory from your server.
 
 ---
 
