@@ -52,7 +52,7 @@ A modern, real-time, AJAX-powered Shoutbox extension for phpBB 3.3+, featuring a
 ## Installation
 
 1. Download or clone the repository.
-2. Copy the extension files into `extisaacshoutbox` inside your phpBB root directory.
+2. Copy the extension files into `ext/isaac/shoutbox` inside your phpBB root directory.
 3. Log in to the Administration Control Panel (ACP) and go to Customise - Manage extensions.
 4. Locate Shoutbox under Disabled Extensions and click Enable.
 5. Configure your settings under ACP - Extensions - Shoutbox - Shoutbox Settings.
