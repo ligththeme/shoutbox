@@ -1,0 +1,214 @@
+{% if S_ISAAC_SB_ENABLED %}
+<div id="isaac_sb_wrapper" class="forabg"
+	data-fetch-url="{{ U_ISAAC_SB_FETCH }}"
+	data-fetch-new-url="{{ U_ISAAC_SB_FETCH_NEW }}"
+	data-fetch-old-url="{{ U_ISAAC_SB_FETCH_OLD }}"
+	data-send-url="{{ U_ISAAC_SB_SEND }}"
+	data-edit-url="{{ U_ISAAC_SB_EDIT }}"
+	data-delete-url="{{ U_ISAAC_SB_DELETE }}"
+	data-smilies-url="{{ U_ISAAC_SB_SMILIES }}"
+	data-status-url="{{ U_ISAAC_SB_STATUS }}"
+	data-user-status="{{ ISAAC_SB_USER_STATUS }}"
+	data-status-remaining="{{ ISAAC_SB_STATUS_REMAINING }}"
+	data-status-time="{{ ISAAC_SB_STATUS_TIME }}"
+	data-status-token="{{ ISAAC_SB_STATUS_TOKEN }}"
+	data-refresh-ms="{{ ISAAC_SB_REFRESH }}"
+	data-max-length="{{ ISAAC_SB_MAX_LENGTH }}"
+	data-can-quote="{{ (S_ISAAC_SB_CAN_POST and S_ISAAC_SB_CAN_QUOTE) ? 1 : 0 }}"
+	data-mention-title="{{ lang('ISAAC_SB_MENTION') }}"
+	data-group-admins="{{ lang('ISAAC_SB_GROUP_ADMINS') }}"
+	data-group-mods="{{ lang('ISAAC_SB_GROUP_MODS') }}"
+	data-group-online="{{ lang('ISAAC_SB_GROUP_ONLINE') }}"
+	data-error-title="{{ lang('ISAAC_SB_ERROR_TITLE') }}"
+	data-confirm-title="{{ lang('ISAAC_SB_CONFIRM_TITLE') }}"
+	data-delete-confirm="{{ lang('ISAAC_SB_DELETE_CONFIRM') }}"
+	data-yes-label="{{ lang('YES') }}"
+	data-no-label="{{ lang('NO') }}">
+	<div class="inner">
+		<ul class="topiclist">
+			<li class="header">
+				<dl class="row-item">
+					<dt>
+						<div class="list-inner">
+							<i class="icon fa-comments fa-fw" aria-hidden="true"></i>
+							{% if S_ISAAC_SB_STANDALONE %}
+								<span>{{ lang('ISAAC_SB_TITLE') }}</span>
+							{% else %}
+								<a href="{{ U_ISAAC_SB_PAGE }}">{{ lang('ISAAC_SB_TITLE') }}</a>
+							{% endif %}
+							<span class="isaac-sb-online-badge">
+								({{ lang('ISAAC_SB_ONLINE_LABEL') ~ lang('COLON') }} <strong id="isaac_sb_online_count">0</strong>)
+							</span>
+						</div>
+					</dt>
+					<dd class="isaac-sb-header-actions">
+						{% if S_ISAAC_SB_REGISTERED %}
+							<div id="isaac_sb_status_wrap" class="isaac-sb-status-wrap">
+								<button type="button" id="isaac_sb_status_btn" class="button button-secondary isaac-sb-status-btn" aria-haspopup="true" aria-expanded="false">
+									<span class="isaac-sb-menu-dot is-online" id="isaac_sb_status_btn_dot" aria-hidden="true"></span>
+									<span id="isaac_sb_status_btn_label">{{ lang('ISAAC_SB_STATUS_ONLINE') }}</span>
+									<span id="isaac_sb_status_btn_timer" class="isaac-sb-status-timer" style="display: none;"></span>
+									<i class="icon fa-caret-down fa-fw" aria-hidden="true"></i>
+								</button>
+								<ul id="isaac_sb_status_menu" class="isaac-sb-status-menu panel bg1" style="display: none;" role="menu">
+									<li class="isaac-sb-status-item" role="menuitem">
+										<button type="button" class="isaac-sb-status-opt" data-status="online" data-duration="0" data-label="{{ lang('ISAAC_SB_STATUS_ONLINE') }}">
+											<span class="isaac-sb-menu-dot is-online" aria-hidden="true"></span>
+											<span class="isaac-sb-status-opt-text">
+												<span class="isaac-sb-status-opt-title">{{ lang('ISAAC_SB_STATUS_ONLINE') }}</span>
+											</span>
+										</button>
+									</li>
+									<li class="isaac-sb-status-sep" role="separator"><hr /></li>
+									<li class="isaac-sb-status-item has-submenu" role="menuitem">
+										<button type="button" class="isaac-sb-status-opt" data-status="idle" data-duration="0" data-label="{{ lang('ISAAC_SB_STATUS_IDLE') }}">
+											<span class="isaac-sb-menu-dot is-idle" aria-hidden="true"></span>
+											<span class="isaac-sb-status-opt-text">
+												<span class="isaac-sb-status-opt-title">{{ lang('ISAAC_SB_STATUS_IDLE') }}</span>
+											</span>
+											<i class="icon fa-angle-right fa-fw isaac-sb-submenu-arrow" aria-hidden="true"></i>
+										</button>
+										<ul class="isaac-sb-status-submenu panel bg1" role="menu">
+											<li><button type="button" class="isaac-sb-duration-opt" data-status="idle" data-duration="900">{{ lang('ISAAC_SB_DURATION_15M') }}</button></li>
+											<li><button type="button" class="isaac-sb-duration-opt" data-status="idle" data-duration="3600">{{ lang('ISAAC_SB_DURATION_1H') }}</button></li>
+											<li><button type="button" class="isaac-sb-duration-opt" data-status="idle" data-duration="28800">{{ lang('ISAAC_SB_DURATION_8H') }}</button></li>
+											<li><button type="button" class="isaac-sb-duration-opt" data-status="idle" data-duration="86400">{{ lang('ISAAC_SB_DURATION_24H') }}</button></li>
+											<li><button type="button" class="isaac-sb-duration-opt" data-status="idle" data-duration="259200">{{ lang('ISAAC_SB_DURATION_3D') }}</button></li>
+											<li><button type="button" class="isaac-sb-duration-opt" data-status="idle" data-duration="0">{{ lang('ISAAC_SB_DURATION_FOREVER') }}</button></li>
+										</ul>
+									</li>
+									<li class="isaac-sb-status-item has-submenu" role="menuitem">
+										<button type="button" class="isaac-sb-status-opt" data-status="dnd" data-duration="0" data-label="{{ lang('ISAAC_SB_STATUS_DND') }}">
+											<span class="isaac-sb-menu-dot is-dnd" aria-hidden="true"></span>
+											<span class="isaac-sb-status-opt-text">
+												<span class="isaac-sb-status-opt-title">{{ lang('ISAAC_SB_STATUS_DND') }}</span>
+												<span class="isaac-sb-status-opt-desc">{{ lang('ISAAC_SB_STATUS_DND_DESC') }}</span>
+											</span>
+											<i class="icon fa-angle-right fa-fw isaac-sb-submenu-arrow" aria-hidden="true"></i>
+										</button>
+										<ul class="isaac-sb-status-submenu panel bg1" role="menu">
+											<li><button type="button" class="isaac-sb-duration-opt" data-status="dnd" data-duration="900">{{ lang('ISAAC_SB_DURATION_15M') }}</button></li>
+											<li><button type="button" class="isaac-sb-duration-opt" data-status="dnd" data-duration="3600">{{ lang('ISAAC_SB_DURATION_1H') }}</button></li>
+											<li><button type="button" class="isaac-sb-duration-opt" data-status="dnd" data-duration="28800">{{ lang('ISAAC_SB_DURATION_8H') }}</button></li>
+											<li><button type="button" class="isaac-sb-duration-opt" data-status="dnd" data-duration="86400">{{ lang('ISAAC_SB_DURATION_24H') }}</button></li>
+											<li><button type="button" class="isaac-sb-duration-opt" data-status="dnd" data-duration="259200">{{ lang('ISAAC_SB_DURATION_3D') }}</button></li>
+											<li><button type="button" class="isaac-sb-duration-opt" data-status="dnd" data-duration="0">{{ lang('ISAAC_SB_DURATION_FOREVER') }}</button></li>
+										</ul>
+									</li>
+
+
+									<li class="isaac-sb-status-item has-submenu" role="menuitem">
+										<button type="button" class="isaac-sb-status-opt" data-status="invisible" data-duration="0" data-label="{{ lang('ISAAC_SB_STATUS_INVISIBLE') }}">
+											<span class="isaac-sb-menu-dot is-invisible" aria-hidden="true"></span>
+											<span class="isaac-sb-status-opt-text">
+												<span class="isaac-sb-status-opt-title">{{ lang('ISAAC_SB_STATUS_INVISIBLE') }}</span>
+												<span class="isaac-sb-status-opt-desc">{{ lang('ISAAC_SB_STATUS_INVISIBLE_DESC') }}</span>
+											</span>
+											<i class="icon fa-angle-right fa-fw isaac-sb-submenu-arrow" aria-hidden="true"></i>
+										</button>
+										<ul class="isaac-sb-status-submenu panel bg1" role="menu">
+											<li><button type="button" class="isaac-sb-duration-opt" data-status="invisible" data-duration="900">{{ lang('ISAAC_SB_DURATION_15M') }}</button></li>
+											<li><button type="button" class="isaac-sb-duration-opt" data-status="invisible" data-duration="3600">{{ lang('ISAAC_SB_DURATION_1H') }}</button></li>
+											<li><button type="button" class="isaac-sb-duration-opt" data-status="invisible" data-duration="28800">{{ lang('ISAAC_SB_DURATION_8H') }}</button></li>
+											<li><button type="button" class="isaac-sb-duration-opt" data-status="invisible" data-duration="86400">{{ lang('ISAAC_SB_DURATION_24H') }}</button></li>
+											<li><button type="button" class="isaac-sb-duration-opt" data-status="invisible" data-duration="259200">{{ lang('ISAAC_SB_DURATION_3D') }}</button></li>
+											<li><button type="button" class="isaac-sb-duration-opt" data-status="invisible" data-duration="0">{{ lang('ISAAC_SB_DURATION_FOREVER') }}</button></li>
+										</ul>
+									</li>
+								</ul>
+							</div>
+						{% endif %}
+						<button type="button" id="isaac_sb_toggle_online_btn" class="button button-icon-only"
+							title="{{ lang('ISAAC_SB_TOGGLE_ONLINE') }}">
+							<i class="icon fa-users fa-fw" aria-hidden="true"></i>
+						</button>
+						<button type="button" id="isaac_sb_sound_btn" class="button button-icon-only"
+							data-on-title="{{ lang('ISAAC_SB_SOUND_ON') }}"
+							data-off-title="{{ lang('ISAAC_SB_SOUND_OFF') }}"
+							title="{{ lang('ISAAC_SB_SOUND_ON') }}">
+							<i class="icon fa-volume-up fa-fw" aria-hidden="true"></i>
+						</button>
+						{% if not S_ISAAC_SB_STANDALONE %}
+							<a href="{{ U_ISAAC_SB_PAGE }}" class="button button-icon-only" title="{{ lang('ISAAC_SB_FULL_PAGE') }}">
+								<i class="icon fa-expand fa-fw" aria-hidden="true"></i>
+							</a>
+							<a href="{{ U_ISAAC_SB_PAGE }}" id="isaac_sb_popup_btn" class="button button-icon-only" title="{{ lang('ISAAC_SB_POPUP') }}">
+								<i class="icon fa-external-link fa-fw" aria-hidden="true"></i>
+							</a>
+						{% endif %}
+					</dd>
+				</dl>
+			</li>
+		</ul>
+
+		<div class="isaac-sb-panel panel bg1">
+			<div class="isaac-sb-main-area">
+				<div id="isaac_sb_scroll" class="isaac-sb-scroll" style="height: {{ ISAAC_SB_HEIGHT }}px;">
+					<div id="isaac_sb_loader_old" class="isaac-sb-loader" style="display: none;">
+						<i class="icon fa-spinner fa-spin fa-fw" aria-hidden="true"></i>
+					</div>
+					<ul id="isaac_sb_list" class="isaac-sb-list"></ul>
+				</div>
+
+				<div id="isaac_sb_resizer" class="isaac-sb-resizer" role="separator" aria-orientation="vertical"></div>
+
+				<aside id="isaac_sb_sidebar" class="isaac-sb-sidebar" style="height: {{ ISAAC_SB_HEIGHT }}px;">
+					<ul id="isaac_sb_online_list" class="isaac-sb-online-list"></ul>
+				</aside>
+			</div>
+
+			{% if S_ISAAC_SB_CAN_POST %}
+				<form id="isaac_sb_form" method="post" action="{{ U_ISAAC_SB_SEND }}">
+					<div id="isaac_sb_smilies_panel" class="isaac-sb-smilies-panel" style="display: none;"></div>
+					<div class="isaac-sb-toolbar">
+						{% if S_ISAAC_SB_CAN_BBCODE %}
+							<button type="button" class="button button-secondary isaac-sb-bbcode" data-tag="b" title="Bold"><strong>B</strong></button>
+							<button type="button" class="button button-secondary isaac-sb-bbcode" data-tag="i" title="Italic"><em>I</em></button>
+							<button type="button" class="button button-secondary isaac-sb-bbcode" data-tag="u" title="Underline"><u>U</u></button>
+							<button type="button" class="button button-secondary isaac-sb-bbcode" data-tag="url" title="URL">URL</button>
+						{% endif %}
+						<button type="button" id="isaac_sb_smilies_btn" class="button button-secondary" title="{{ lang('ISAAC_SB_SMILIES') }}">
+							<i class="icon fa-smile-o fa-fw" aria-hidden="true"></i>
+						</button>
+						<input type="text" id="isaac_sb_input" name="shout_message" class="inputbox" maxlength="{{ ISAAC_SB_MAX_LENGTH }}" placeholder="{{ lang('ISAAC_SB_PLACEHOLDER') }}" autocomplete="off" />
+						<span id="isaac_sb_counter">0 / {{ ISAAC_SB_MAX_LENGTH }}</span>
+						<button type="submit" id="isaac_sb_submit" class="button button-secondary">{{ lang('SUBMIT') }}</button>
+					</div>
+					{{ S_FORM_TOKEN }}
+				</form>
+			{% else %}
+				<div class="isaac-sb-guest-bar">{{ lang('ISAAC_SB_GUEST_NOTICE') }}</div>
+			{% endif %}
+		</div>
+	</div>
+</div>
+
+<li id="isaac_sb_row_tpl" class="isaac-sb-row" style="display: none;">
+	<div class="isaac-sb-avatar" data-slot="avatar"></div>
+	<div class="isaac-sb-body">
+		<div class="isaac-sb-meta">
+			<span class="isaac-sb-author" data-slot="user"></span>
+			<span class="isaac-sb-date" data-slot="date"></span>
+			<span class="isaac-sb-actions">
+				{% if S_ISAAC_SB_CAN_QUOTE %}
+					<button type="button" class="isaac-sb-act-btn" data-action="mention" title="{{ lang('ISAAC_SB_MENTION') }}" style="display: none;">
+						<i class="icon fa-at fa-fw" aria-hidden="true"></i>
+					</button>
+				{% endif %}
+				<button type="button" class="isaac-sb-act-btn" data-action="edit" title="{{ lang('ISAAC_SB_EDIT') }}" style="display: none;">
+					<i class="icon fa-pencil fa-fw" aria-hidden="true"></i>
+				</button>
+				<button type="button" class="isaac-sb-act-btn isaac-sb-act-del" data-action="delete" title="{{ lang('ISAAC_SB_DELETE') }}" style="display: none;">
+					<i class="icon fa-trash fa-fw" aria-hidden="true"></i>
+				</button>
+			</span>
+		</div>
+		<div class="isaac-sb-text" data-slot="message"></div>
+		<div class="isaac-sb-inline-edit" data-slot="edit-box" style="display: none;">
+			<input type="text" class="inputbox isaac-sb-edit-input" maxlength="{{ ISAAC_SB_MAX_LENGTH }}" />
+			<button type="button" class="button button-secondary isaac-sb-edit-save">{{ lang('ISAAC_SB_SAVE') }}</button>
+			<button type="button" class="button button-secondary isaac-sb-edit-cancel">{{ lang('ISAAC_SB_CANCEL') }}</button>
+		</div>
+	</div>
+</li>
+{% endif %}

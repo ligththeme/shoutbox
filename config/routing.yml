@@ -1,0 +1,48 @@
+isaac_shoutbox_page:
+    path: /shoutbox
+    defaults: { _controller: isaac.shoutbox.controller.main:display_page }
+    methods: [GET]
+
+isaac_shoutbox_fetch:
+    path: /shoutbox/fetch
+    defaults: { _controller: isaac.shoutbox.controller.main:fetch_messages }
+    methods: [GET]
+
+isaac_shoutbox_fetch_new:
+    path: /shoutbox/fetch/new/{last_id}
+    defaults: { _controller: isaac.shoutbox.controller.main:fetch_new }
+    requirements:
+        last_id: '\d+'
+    methods: [GET]
+
+isaac_shoutbox_fetch_old:
+    path: /shoutbox/fetch/old/{first_id}
+    defaults: { _controller: isaac.shoutbox.controller.main:fetch_old }
+    requirements:
+        first_id: '\d+'
+    methods: [GET]
+
+isaac_shoutbox_send:
+    path: /shoutbox/send
+    defaults: { _controller: isaac.shoutbox.controller.main:send_message }
+    methods: [POST]
+
+isaac_shoutbox_edit:
+    path: /shoutbox/edit
+    defaults: { _controller: isaac.shoutbox.controller.main:edit_message }
+    methods: [POST]
+
+isaac_shoutbox_delete:
+    path: /shoutbox/delete
+    defaults: { _controller: isaac.shoutbox.controller.main:delete_message }
+    methods: [POST]
+
+isaac_shoutbox_smilies:
+    path: /shoutbox/smilies
+    defaults: { _controller: isaac.shoutbox.controller.main:fetch_smilies }
+    methods: [GET]
+
+isaac_shoutbox_status:
+    path: /shoutbox/status
+    defaults: { _controller: isaac.shoutbox.controller.main:update_status }
+    methods: [POST]

@@ -1,0 +1,2 @@
+parameters:
+    isaac.shoutbox.tables.messages: '%core.table_prefix%isaac_shoutbox_messages'

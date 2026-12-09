@@ -1,0 +1,30 @@
+<?php
+/**
+ *
+ * Isaac Shoutbox extension for the phpBB Forum Software package.
+ *
+ * @copyright (c) 2026 Isaac Mor
+ * @license GNU General Public License, version 2 (GPL-2.0)
+ *
+ */
+
+if (!defined('IN_PHPBB'))
+{
+	exit;
+}
+
+if (empty($lang) || !is_array($lang))
+{
+	$lang = [];
+}
+
+$lang = array_merge($lang, [
+	'ACL_U_ISAAC_SB_VIEW'   => 'Can view shoutbox',
+	'ACL_U_ISAAC_SB_POST'   => 'Can post messages in shoutbox',
+	'ACL_U_ISAAC_SB_QUOTE'  => 'Can mention users in shoutbox',
+	'ACL_U_ISAAC_SB_BBCODE' => 'Can use BBCode in shoutbox',
+	'ACL_U_ISAAC_SB_EDIT'   => 'Can edit own shoutbox messages',
+	'ACL_U_ISAAC_SB_DELETE' => 'Can delete own shoutbox messages',
+	'ACL_M_ISAAC_SB_EDIT'   => 'Can edit any shoutbox message',
+	'ACL_M_ISAAC_SB_DELETE' => 'Can delete any shoutbox message',
+]);

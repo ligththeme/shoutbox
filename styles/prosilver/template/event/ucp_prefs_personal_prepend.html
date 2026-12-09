@@ -1,0 +1,9 @@
+<dl>
+	<dt><label for="isaac_sb_dateformat_select">{{ lang('ISAAC_SB_USER_DATEFORMAT') ~ lang('COLON') }}</label><br /><span>{{ lang('ISAAC_SB_USER_DATEFORMAT_EXP') }}</span></dt>
+	<dd>
+		<select id="isaac_sb_dateformat_select" onchange="var inp = document.getElementById('isaac_sb_dateformat'); if (this.value === 'custom') { inp.style.display = 'inline-block'; } else { inp.style.display = 'none'; inp.value = this.value; }">
+			{{ S_ISAAC_SB_DATEFORMAT_OPTIONS }}
+		</select>
+		<input type="text" id="isaac_sb_dateformat" name="isaac_sb_dateformat" value="{{ ISAAC_SB_USER_DATEFORMAT }}" maxlength="30" class="inputbox autowidth" style="{% if not S_ISAAC_SB_CUSTOM_DATEFORMAT %}display:none;{% endif %}" />
+	</dd>
+</dl>

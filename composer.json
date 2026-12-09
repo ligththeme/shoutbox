@@ -1,0 +1,27 @@
+{
+	"name": "isaac/shoutbox",
+	"type": "phpbb-extension",
+	"description": "Real-time AJAX Shoutbox extension for phpBB 3.3",
+	"homepage": "https://real.gamer.free",
+	"version": "1.0.0",
+	"time": "2026-12-09",
+	"license": "GPL-2.0-only",
+	"authors": [
+		{
+			"name": "Isaac",
+			"email": "isaac.mor@hotmail.com",
+			"homepage": "https://real.gamer.free",
+			"role": "Developer"
+		}
+	],
+	"require": {
+		"php": ">=7.2.0",
+		"phpbb/phpbb": ">=3.3.0,<4.0.0@dev"
+	},
+	"extra": {
+		"display-name": "Shoutbox",
+		"soft-require": {
+			"phpbb/phpbb": ">=3.3.0,<4.0.0@dev"
+		}
+	}
+}

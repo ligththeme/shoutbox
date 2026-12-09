@@ -1,0 +1,55 @@
+imports:
+    - { resource: tables.yml }
+
+services:
+    isaac.shoutbox.manager:
+        class: isaac\shoutbox\core\shout_manager
+        arguments:
+            - '@auth'
+            - '@config'
+            - '@dbal.conn'
+            - '@language'
+            - '@user'
+            - '%isaac.shoutbox.tables.messages%'
+
+    isaac.shoutbox.controller.main:
+        class: isaac\shoutbox\controller\main_controller
+        arguments:
+            - '@auth'
+            - '@config'
+            - '@controller.helper'
+            - '@dbal.conn'
+            - '@dispatcher'
+            - '@language'
+            - '@request'
+            - '@template'
+            - '@user'
+            - '@isaac.shoutbox.manager'
+
+    isaac.shoutbox.listener:
+        class: isaac\shoutbox\event\main_listener
+        arguments:
+            - '@auth'
+            - '@config'
+            - '@controller.helper'
+            - '@language'
+            - '@request'
+            - '@template'
+            - '@user'
+            - '%core.root_path%'
+            - '%core.php_ext%'
+        tags:
+            - { name: event.listener }
+
+    isaac.shoutbox.cron.task.prune:
+        class: isaac\shoutbox\cron\task\prune_messages
+        arguments:
+            - '@config'
+            - '@dbal.conn'
+            - '@log'
+            - '@user'
+            - '%isaac.shoutbox.tables.messages%'
+        calls:
+            - [set_name, [isaac.shoutbox.cron.task.prune]]
+        tags:
+            - { name: cron.task }

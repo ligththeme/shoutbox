@@ -1,0 +1,77 @@
+{% include 'overall_header.html' %}
+
+<h1>{{ lang('ACP_ISAAC_SB_SETTINGS') }}</h1>
+<p>{{ lang('ACP_ISAAC_SB_SETTINGS_EXPLAIN') }}</p>
+
+<form id="isaac_sb_acp_form" method="post" action="{{ U_ACTION }}">
+	<fieldset>
+		<legend>{{ lang('ACP_ISAAC_SB_DISPLAY_SECTION') }}</legend>
+		<dl>
+			<dt><label for="isaac_sb_position">{{ lang('ACP_ISAAC_SB_POSITION') ~ lang('COLON') }}</label><br /><span>{{ lang('ACP_ISAAC_SB_POSITION_EXPLAIN') }}</span></dt>
+			<dd>
+				<select id="isaac_sb_position" name="isaac_sb_position">
+					<option value="bottom"{% if ISAAC_SB_POSITION == 'bottom' %} selected="selected"{% endif %}>{{ lang('ACP_ISAAC_SB_POS_BOTTOM') }}</option>
+					<option value="top"{% if ISAAC_SB_POSITION == 'top' %} selected="selected"{% endif %}>{{ lang('ACP_ISAAC_SB_POS_TOP') }}</option>
+				</select>
+			</dd>
+		</dl>
+		<dl>
+			<dt><label for="isaac_sb_height">{{ lang('ACP_ISAAC_SB_HEIGHT') ~ lang('COLON') }}</label><br /><span>{{ lang('ACP_ISAAC_SB_HEIGHT_EXPLAIN') }}</span></dt>
+			<dd><input type="number" id="isaac_sb_height" name="isaac_sb_height" value="{{ ISAAC_SB_HEIGHT }}" min="120" max="800" /> px</dd>
+		</dl>
+		<dl>
+			<dt><label for="isaac_sb_refresh">{{ lang('ACP_ISAAC_SB_REFRESH') ~ lang('COLON') }}</label><br /><span>{{ lang('ACP_ISAAC_SB_REFRESH_EXPLAIN') }}</span></dt>
+			<dd><input type="number" id="isaac_sb_refresh" name="isaac_sb_refresh" value="{{ ISAAC_SB_REFRESH }}" min="2" max="60" /> {{ lang('SECONDS') }}</dd>
+		</dl>
+		<dl>
+			<dt><label for="isaac_sb_dateformat_select">{{ lang('ACP_ISAAC_SB_DATEFORMAT') ~ lang('COLON') }}</label><br /><span>{{ lang('ACP_ISAAC_SB_DATEFORMAT_EXPLAIN') }}</span></dt>
+			<dd>
+				<select id="isaac_sb_dateformat_select" onchange="var inp = document.getElementById('isaac_sb_dateformat'); if (this.value === 'custom') { inp.style.display = 'inline-block'; } else { inp.style.display = 'none'; inp.value = this.value; }">
+					{{ S_ISAAC_SB_DATEFORMAT_OPTIONS }}
+				</select>
+				<input type="text" id="isaac_sb_dateformat" name="isaac_sb_dateformat" value="{{ ISAAC_SB_DATEFORMAT }}" maxlength="30" style="{% if not S_ISAAC_SB_CUSTOM_DATEFORMAT %}display:none;{% endif %}" />
+			</dd>
+		</dl>
+	</fieldset>
+
+	<fieldset>
+		<legend>{{ lang('ACP_ISAAC_SB_SECURITY_SECTION') }}</legend>
+		<dl>
+			<dt><label for="isaac_sb_flood_interval">{{ lang('ACP_ISAAC_SB_FLOOD_INTERVAL') ~ lang('COLON') }}</label><br /><span>{{ lang('ACP_ISAAC_SB_FLOOD_INTERVAL_EXPLAIN') }}</span></dt>
+			<dd><input type="number" id="isaac_sb_flood_interval" name="isaac_sb_flood_interval" value="{{ ISAAC_SB_FLOOD_INTERVAL }}" min="0" max="300" /> {{ lang('SECONDS') }}</dd>
+		</dl>
+		<dl>
+			<dt><label for="isaac_sb_max_length">{{ lang('ACP_ISAAC_SB_MAX_LENGTH') ~ lang('COLON') }}</label><br /><span>{{ lang('ACP_ISAAC_SB_MAX_LENGTH_EXPLAIN') }}</span></dt>
+			<dd><input type="number" id="isaac_sb_max_length" name="isaac_sb_max_length" value="{{ ISAAC_SB_MAX_LENGTH }}" min="50" max="5000" /></dd>
+		</dl>
+	</fieldset>
+
+	<fieldset>
+		<legend>{{ lang('ACP_ISAAC_SB_PRUNE_SECTION') }}</legend>
+		<dl>
+			<dt><label for="isaac_sb_prune_enable">{{ lang('ACP_ISAAC_SB_PRUNE_ENABLE') ~ lang('COLON') }}</label></dt>
+			<dd>
+				<label><input type="radio" class="radio" id="isaac_sb_prune_enable" name="isaac_sb_prune_enable" value="1"{% if S_ISAAC_SB_PRUNE_ENABLE %} checked="checked"{% endif %} /> {{ lang('YES') }}</label>
+				<label><input type="radio" class="radio" name="isaac_sb_prune_enable" value="0"{% if not S_ISAAC_SB_PRUNE_ENABLE %} checked="checked"{% endif %} /> {{ lang('NO') }}</label>
+			</dd>
+		</dl>
+		<dl>
+			<dt><label for="isaac_sb_prune_days">{{ lang('ACP_ISAAC_SB_PRUNE_DAYS') ~ lang('COLON') }}</label></dt>
+			<dd><input type="number" id="isaac_sb_prune_days" name="isaac_sb_prune_days" value="{{ ISAAC_SB_PRUNE_DAYS }}" min="1" max="3650" /> {{ lang('DAYS') }}</dd>
+		</dl>
+		<dl>
+			<dt><label>{{ lang('ACP_ISAAC_SB_PURGE_NOW') ~ lang('COLON') }}</label><br /><span>{{ lang('ACP_ISAAC_SB_PURGE_NOW_EXPLAIN') }}</span></dt>
+			<dd>
+				<input class="button2" type="submit" name="purge_now" value="{{ lang('ACP_ISAAC_SB_PURGE_NOW_BTN') }}" onclick="return confirm('{{ lang('ACP_ISAAC_SB_PURGE_CONFIRM')|e('js') }}');" />
+			</dd>
+		</dl>
+	</fieldset>
+
+	<fieldset class="submit-buttons">
+		<input class="button1" type="submit" id="submit" name="submit" value="{{ lang('SUBMIT') }}" />&nbsp;
+		<input class="button2" type="reset" id="reset" name="reset" value="{{ lang('RESET') }}" />
+		{{ S_FORM_TOKEN }}
+	</fieldset>
+</form>
+
+{% include 'overall_footer.html' %}
