@@ -1,4 +1,4 @@
-# Isaac Shoutbox
+# Shoutbox
 
 A real-time AJAX shoutbox extension for phpBB 3.3.x with topic rooms, user profile popovers, online user presence, typing indicators, BBCode & smilies support, inline editing/deletion, dedicated full-page and mobile views, and automatic pruning.
 
@@ -28,7 +28,7 @@ A real-time AJAX shoutbox extension for phpBB 3.3.x with topic rooms, user profi
 
 ## Configuration & Permissions
 
-1. **Extension Settings**: Navigate to **ACP -> Extensions -> Isaac Shoutbox -> Shoutbox Settings** to customize display options, refresh interval, flood protection, and message pruning.
+1. **Extension Settings**: Navigate to **ACP -> Extensions -> Shoutbox -> Shoutbox Settings** to customize display options, refresh interval, flood protection, and message pruning.
 2. **Permissions**: By default, standard and full user roles receive view/post permissions, and global moderator roles receive moderation permissions. To customize permissions for Guests or specific groups, navigate to **ACP -> Permissions -> Group permissions** (or **User permissions**), select the target group, and look under the **Misc** tab (`Can view shoutbox`, `Can post messages in shoutbox`, etc.).
 3. **Personal Date Format**: Registered users can choose their own shoutbox date format under **UCP -> Board preferences -> Edit global settings**.
 
