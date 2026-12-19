@@ -12,6 +12,7 @@ namespace isaac\shoutbox\controller;
 
 use isaac\shoutbox\core\shout_manager;
 use phpbb\auth\auth;
+use phpbb\cache\driver\driver_interface as cache_interface;
 use phpbb\config\config;
 use phpbb\controller\helper;
 use phpbb\db\driver\driver_interface;
@@ -27,6 +28,9 @@ class main_controller
 {
 	/** @var auth */
 	protected $auth;
+
+	/** @var cache_interface */
+	protected $cache;
 
 	/** @var config */
 	protected $config;
@@ -55,8 +59,15 @@ class main_controller
 	/** @var shout_manager */
 	protected $manager;
 
+	/** @var string */
+	protected $root_path;
+
+	/** @var string */
+	protected $php_ext;
+
 	public function __construct(
 		auth $auth,
+		cache_interface $cache,
 		config $config,
 		helper $helper,
 		driver_interface $db,
@@ -65,10 +76,13 @@ class main_controller
 		request_interface $request,
 		template $template,
 		user $user,
-		shout_manager $manager
+		shout_manager $manager,
+		$root_path,
+		$php_ext
 	)
 	{
 		$this->auth = $auth;
+		$this->cache = $cache;
 		$this->config = $config;
 		$this->helper = $helper;
 		$this->db = $db;
@@ -78,6 +92,8 @@ class main_controller
 		$this->template = $template;
 		$this->user = $user;
 		$this->manager = $manager;
+		$this->root_path = $root_path;
+		$this->php_ext = $php_ext;
 	}
 
 	public function display_page()
@@ -85,45 +101,78 @@ class main_controller
 		$this->language->add_lang('shoutbox', 'isaac/shoutbox');
 		$this->assert_can_view();
 
+		$this->assign_common_template_vars(true, false);
+
+		$this->template->assign_block_vars('navlinks', array(
+			'FORUM_NAME'   => $this->language->lang('ISAAC_SB_TITLE'),
+			'U_VIEW_FORUM' => $this->helper->route('isaac_shoutbox_page'),
+		));
+
+		return $this->helper->render('shoutbox_page.html', $this->language->lang('ISAAC_SB_TITLE'));
+	}
+
+	public function display_mobile()
+	{
+		$this->language->add_lang('shoutbox', 'isaac/shoutbox');
+		$this->assert_can_view();
+
+		page_header($this->language->lang('ISAAC_SB_TITLE'));
+
+		$this->assign_common_template_vars(true, true);
+		$this->template->assign_vars(array(
+			'U_INDEX' => append_sid("{$this->root_path}index.{$this->php_ext}"),
+		));
+
+		return $this->helper->render('shoutbox_mobile.html', $this->language->lang('ISAAC_SB_TITLE'));
+	}
+
+	protected function assign_common_template_vars($standalone, $mobile)
+	{
 		add_form_key('isaac_sb_post');
+
+		if (!function_exists('make_forum_select'))
+		{
+			include($this->root_path . 'includes/functions_admin.' . $this->php_ext);
+		}
+		$forum_options = make_forum_select(false, false, true, false, true, false, false);
 
 		$now = time();
 		$is_registered = ((int) $this->user->data['user_id'] !== ANONYMOUS && empty($this->user->data['is_bot']));
 		$eff = $this->manager->get_effective_user_status();
 		$remaining_sec = ($eff['status'] !== 'online' && $eff['until'] > $now) ? ($eff['until'] - $now) : 0;
-		$status_token = sha1($now . $this->user->data['user_form_salt'] . 'isaac_sb_status');
+		$status_key = $this->manager->build_ajax_token('isaac_sb_status');
 
-		$this->template->assign_vars([
+		$this->template->assign_vars(array(
 			'S_ISAAC_SB_ENABLED'         => true,
-			'S_ISAAC_SB_STANDALONE'      => true,
+			'S_ISAAC_SB_STANDALONE'      => (bool) $standalone,
+			'S_ISAAC_SB_MOBILE'          => (bool) $mobile,
 			'S_ISAAC_SB_CAN_POST'        => (bool) $this->auth->acl_get('u_isaac_sb_post'),
 			'S_ISAAC_SB_CAN_BBCODE'      => (bool) $this->auth->acl_get('u_isaac_sb_bbcode'),
 			'S_ISAAC_SB_CAN_QUOTE'       => (bool) $this->auth->acl_get('u_isaac_sb_quote'),
 			'S_ISAAC_SB_REGISTERED'      => $is_registered,
+			'BOARD_URL'                  => generate_board_url() . '/',
+			'ISAAC_SB_FORUM_OPTIONS'     => $forum_options,
 			'ISAAC_SB_USER_STATUS'       => $eff['status'],
 			'ISAAC_SB_STATUS_REMAINING'  => $remaining_sec,
-			'ISAAC_SB_STATUS_TIME'       => $now,
-			'ISAAC_SB_STATUS_TOKEN'      => $status_token,
+			'ISAAC_SB_STATUS_TIME'       => $status_key['creation_time'],
+			'ISAAC_SB_STATUS_TOKEN'      => $status_key['form_token'],
 			'ISAAC_SB_HEIGHT'            => max(300, (int) ($this->config['isaac_sb_height'] ?? 350)),
 			'ISAAC_SB_REFRESH'           => max(2, (int) ($this->config['isaac_sb_refresh'] ?? 5)) * 1000,
 			'ISAAC_SB_MAX_LENGTH'        => (int) ($this->config['isaac_sb_max_length'] ?? 500),
 			'U_ISAAC_SB_PAGE'            => $this->helper->route('isaac_shoutbox_page'),
+			'U_ISAAC_SB_MOBILE'          => $this->helper->route('isaac_shoutbox_mobile'),
 			'U_ISAAC_SB_FETCH'           => $this->helper->route('isaac_shoutbox_fetch'),
-			'U_ISAAC_SB_FETCH_NEW'       => $this->helper->route('isaac_shoutbox_fetch_new', ['last_id' => 0]),
-			'U_ISAAC_SB_FETCH_OLD'       => $this->helper->route('isaac_shoutbox_fetch_old', ['first_id' => 0]),
+			'U_ISAAC_SB_FETCH_NEW'       => $this->helper->route('isaac_shoutbox_fetch_new', array('last_id' => 0)),
+			'U_ISAAC_SB_FETCH_OLD'       => $this->helper->route('isaac_shoutbox_fetch_old', array('first_id' => 0)),
+			'U_ISAAC_SB_FETCH_TOPICS'    => $this->helper->route('isaac_shoutbox_fetch_topics', array('forum_id' => 0)),
+			'U_ISAAC_SB_PROFILE'         => $this->helper->route('isaac_shoutbox_profile', array('user_id' => 0)),
 			'U_ISAAC_SB_SEND'            => $this->helper->route('isaac_shoutbox_send'),
 			'U_ISAAC_SB_EDIT'            => $this->helper->route('isaac_shoutbox_edit'),
 			'U_ISAAC_SB_DELETE'          => $this->helper->route('isaac_shoutbox_delete'),
 			'U_ISAAC_SB_SMILIES'         => $this->helper->route('isaac_shoutbox_smilies'),
 			'U_ISAAC_SB_STATUS'          => $this->helper->route('isaac_shoutbox_status'),
-		]);
-
-		$this->template->assign_block_vars('navlinks', [
-			'FORUM_NAME'   => $this->language->lang('ISAAC_SB_TITLE'),
-			'U_VIEW_FORUM' => $this->helper->route('isaac_shoutbox_page'),
-		]);
-
-		return $this->helper->render('shoutbox_page.html', $this->language->lang('ISAAC_SB_TITLE'));
+			'U_ISAAC_SB_TYPING'          => $this->helper->route('isaac_shoutbox_typing'),
+		));
 	}
 
 	public function fetch_messages()
@@ -131,32 +180,72 @@ class main_controller
 		$this->language->add_lang('shoutbox', 'isaac/shoutbox');
 		$this->assert_can_view();
 
-		$sql_ary = [
-			'SELECT'   => 's.*, u.user_id, u.username, u.user_colour, u.user_avatar, u.user_avatar_type, u.user_avatar_width, u.user_avatar_height',
-			'FROM'     => [
-				$this->manager->get_messages_table() => 's',
-				USERS_TABLE                          => 'u',
-			],
-			'WHERE'    => 'u.user_id = s.user_id',
-			'ORDER_BY' => 's.created_at DESC, s.msg_id DESC',
-		];
-		$sql = $this->db->sql_build_query('SELECT', $sql_ary);
-		$result = $this->db->sql_query_limit($sql, 20);
-		$rows = $this->db->sql_fetchrowset($result);
-		$this->db->sql_freeresult($result);
+		$topic_row = $this->resolve_topic_room($this->request->variable('topic_id', 0));
+		$topic_id = $topic_row ? (int) $topic_row['topic_id'] : 0;
 
-		$rows = array_reverse($rows);
+		if ($topic_id > 0)
+		{
+			$sql_ary = array(
+				'SELECT'   => 'p.post_id, p.topic_id, p.forum_id, p.poster_id, p.post_time, p.post_username, p.post_text, p.bbcode_uid, p.bbcode_bitfield, p.enable_bbcode, p.enable_smilies, p.enable_magic_url, p.post_edit_locked, t.topic_status, f.forum_status, u.username, u.user_colour, u.user_avatar, u.user_avatar_type, u.user_avatar_width, u.user_avatar_height',
+				'FROM'     => array(
+					POSTS_TABLE  => 'p',
+					TOPICS_TABLE => 't',
+					FORUMS_TABLE => 'f',
+					USERS_TABLE  => 'u',
+				),
+				'WHERE'    => 'p.topic_id = ' . (int) $topic_id . '
+					AND p.post_visibility = ' . ITEM_APPROVED . '
+					AND t.topic_id = p.topic_id
+					AND f.forum_id = p.forum_id
+					AND u.user_id = p.poster_id',
+				'ORDER_BY' => 'p.post_time DESC, p.post_id DESC',
+			);
+			$sql = $this->db->sql_build_query('SELECT', $sql_ary);
+			$result = $this->db->sql_query_limit($sql, 20);
+			$rows = $this->db->sql_fetchrowset($result);
+			$this->db->sql_freeresult($result);
+
+			$rows = array_reverse($rows);
+			$messages = $this->manager->format_topic_posts($rows);
+		}
+		else
+		{
+			$sql_ary = array(
+				'SELECT'   => 's.*, u.user_id, u.username, u.user_colour, u.user_avatar, u.user_avatar_type, u.user_avatar_width, u.user_avatar_height',
+				'FROM'     => array(
+					$this->manager->get_messages_table() => 's',
+					USERS_TABLE                          => 'u',
+				),
+				'WHERE'    => 'u.user_id = s.user_id AND s.topic_id = 0',
+				'ORDER_BY' => 's.created_at DESC, s.msg_id DESC',
+			);
+			$sql = $this->db->sql_build_query('SELECT', $sql_ary);
+			$result = $this->db->sql_query_limit($sql, 20);
+			$rows = $this->db->sql_fetchrowset($result);
+			$this->db->sql_freeresult($result);
+
+			$rows = array_reverse($rows);
+			$messages = $this->manager->format_messages($rows);
+		}
+
 		$online = $this->manager->get_online_users();
 		$eff = $this->manager->get_effective_user_status();
 		$now = time();
 
-		return new JsonResponse([
-			'messages'         => $this->manager->format_messages($rows),
+		return new JsonResponse(array(
+			'topic_id'         => $topic_id,
+			'messages'         => $messages,
 			'online_count'     => $online['count'],
 			'online_users'     => $online['users'],
+			'typing_users'     => $this->manager->get_typing_users($topic_id),
 			'user_status'      => $eff['status'],
 			'status_remaining' => ($eff['status'] !== 'online' && $eff['until'] > $now) ? ($eff['until'] - $now) : 0,
-		]);
+			'tokens'           => array(
+				'edit'   => $this->manager->build_ajax_token('isaac_sb_edit'),
+				'delete' => $this->manager->build_ajax_token('isaac_sb_delete'),
+				'status' => $this->manager->build_ajax_token('isaac_sb_status'),
+			),
+		));
 	}
 
 	public function fetch_new($last_id)
@@ -164,31 +253,74 @@ class main_controller
 		$this->language->add_lang('shoutbox', 'isaac/shoutbox');
 		$this->assert_can_view();
 
-		$sql_ary = [
-			'SELECT'   => 's.*, u.user_id, u.username, u.user_colour, u.user_avatar, u.user_avatar_type, u.user_avatar_width, u.user_avatar_height',
-			'FROM'     => [
-				$this->manager->get_messages_table() => 's',
-				USERS_TABLE                          => 'u',
-			],
-			'WHERE'    => 'u.user_id = s.user_id AND s.msg_id > ' . (int) $last_id,
-			'ORDER_BY' => 's.created_at ASC, s.msg_id ASC',
-		];
-		$sql = $this->db->sql_build_query('SELECT', $sql_ary);
-		$result = $this->db->sql_query($sql);
-		$rows = $this->db->sql_fetchrowset($result);
-		$this->db->sql_freeresult($result);
+		$topic_row = $this->resolve_topic_room($this->request->variable('topic_id', 0));
+		$topic_id = $topic_row ? (int) $topic_row['topic_id'] : 0;
+
+		if ($topic_id > 0)
+		{
+			$sql_ary = array(
+				'SELECT'   => 'p.post_id, p.topic_id, p.forum_id, p.poster_id, p.post_time, p.post_username, p.post_text, p.bbcode_uid, p.bbcode_bitfield, p.enable_bbcode, p.enable_smilies, p.enable_magic_url, p.post_edit_locked, t.topic_status, f.forum_status, u.username, u.user_colour, u.user_avatar, u.user_avatar_type, u.user_avatar_width, u.user_avatar_height',
+				'FROM'     => array(
+					POSTS_TABLE  => 'p',
+					TOPICS_TABLE => 't',
+					FORUMS_TABLE => 'f',
+					USERS_TABLE  => 'u',
+				),
+				'WHERE'    => 'p.topic_id = ' . (int) $topic_id . '
+					AND p.post_visibility = ' . ITEM_APPROVED . '
+					AND p.post_id > ' . (int) $last_id . '
+					AND t.topic_id = p.topic_id
+					AND f.forum_id = p.forum_id
+					AND u.user_id = p.poster_id',
+				'ORDER_BY' => 'p.post_time ASC, p.post_id ASC',
+			);
+			$sql = $this->db->sql_build_query('SELECT', $sql_ary);
+			$result = $this->db->sql_query_limit($sql, 50);
+			$rows = $this->db->sql_fetchrowset($result);
+			$this->db->sql_freeresult($result);
+
+			$messages = $this->manager->format_topic_posts($rows);
+		}
+		else
+		{
+			$sql_ary = array(
+				'SELECT'   => 's.*, u.user_id, u.username, u.user_colour, u.user_avatar, u.user_avatar_type, u.user_avatar_width, u.user_avatar_height',
+				'FROM'     => array(
+					$this->manager->get_messages_table() => 's',
+					USERS_TABLE                          => 'u',
+				),
+				'WHERE'    => 'u.user_id = s.user_id AND s.topic_id = 0 AND s.msg_id > ' . (int) $last_id,
+				'ORDER_BY' => 's.created_at ASC, s.msg_id ASC',
+			);
+			$sql = $this->db->sql_build_query('SELECT', $sql_ary);
+			$result = $this->db->sql_query_limit($sql, 50);
+			$rows = $this->db->sql_fetchrowset($result);
+			$this->db->sql_freeresult($result);
+
+			$messages = $this->manager->format_messages($rows);
+		}
 
 		$online = $this->manager->get_online_users();
 		$eff = $this->manager->get_effective_user_status();
 		$now = time();
+		$sync_events = $this->get_recent_sync_events($topic_id);
 
-		return new JsonResponse([
-			'messages'         => $this->manager->format_messages($rows),
+		return new JsonResponse(array(
+			'topic_id'         => $topic_id,
+			'messages'         => $messages,
+			'edited_messages'  => $sync_events['edited'],
+			'deleted_ids'      => $sync_events['deleted'],
 			'online_count'     => $online['count'],
 			'online_users'     => $online['users'],
+			'typing_users'     => $this->manager->get_typing_users($topic_id),
 			'user_status'      => $eff['status'],
 			'status_remaining' => ($eff['status'] !== 'online' && $eff['until'] > $now) ? ($eff['until'] - $now) : 0,
-		]);
+			'tokens'           => array(
+				'edit'   => $this->manager->build_ajax_token('isaac_sb_edit'),
+				'delete' => $this->manager->build_ajax_token('isaac_sb_delete'),
+				'status' => $this->manager->build_ajax_token('isaac_sb_status'),
+			),
+		));
 	}
 
 	public function fetch_old($first_id)
@@ -196,23 +328,142 @@ class main_controller
 		$this->language->add_lang('shoutbox', 'isaac/shoutbox');
 		$this->assert_can_view();
 
-		$sql_ary = [
-			'SELECT'   => 's.*, u.user_id, u.username, u.user_colour, u.user_avatar, u.user_avatar_type, u.user_avatar_width, u.user_avatar_height',
-			'FROM'     => [
-				$this->manager->get_messages_table() => 's',
-				USERS_TABLE                          => 'u',
-			],
-			'WHERE'    => 'u.user_id = s.user_id AND s.msg_id < ' . (int) $first_id,
-			'ORDER_BY' => 's.created_at DESC, s.msg_id DESC',
-		];
-		$sql = $this->db->sql_build_query('SELECT', $sql_ary);
-		$result = $this->db->sql_query_limit($sql, 20);
-		$rows = $this->db->sql_fetchrowset($result);
+		$topic_row = $this->resolve_topic_room($this->request->variable('topic_id', 0));
+		$topic_id = $topic_row ? (int) $topic_row['topic_id'] : 0;
+
+		if ($topic_id > 0)
+		{
+			$sql_ary = array(
+				'SELECT'   => 'p.post_id, p.topic_id, p.forum_id, p.poster_id, p.post_time, p.post_username, p.post_text, p.bbcode_uid, p.bbcode_bitfield, p.enable_bbcode, p.enable_smilies, p.enable_magic_url, p.post_edit_locked, t.topic_status, f.forum_status, u.username, u.user_colour, u.user_avatar, u.user_avatar_type, u.user_avatar_width, u.user_avatar_height',
+				'FROM'     => array(
+					POSTS_TABLE  => 'p',
+					TOPICS_TABLE => 't',
+					FORUMS_TABLE => 'f',
+					USERS_TABLE  => 'u',
+				),
+				'WHERE'    => 'p.topic_id = ' . (int) $topic_id . '
+					AND p.post_visibility = ' . ITEM_APPROVED . '
+					AND p.post_id < ' . (int) $first_id . '
+					AND t.topic_id = p.topic_id
+					AND f.forum_id = p.forum_id
+					AND u.user_id = p.poster_id',
+				'ORDER_BY' => 'p.post_time DESC, p.post_id DESC',
+			);
+			$sql = $this->db->sql_build_query('SELECT', $sql_ary);
+			$result = $this->db->sql_query_limit($sql, 20);
+			$rows = $this->db->sql_fetchrowset($result);
+			$this->db->sql_freeresult($result);
+
+			$messages = $this->manager->format_topic_posts($rows);
+		}
+		else
+		{
+			$sql_ary = array(
+				'SELECT'   => 's.*, u.user_id, u.username, u.user_colour, u.user_avatar, u.user_avatar_type, u.user_avatar_width, u.user_avatar_height',
+				'FROM'     => array(
+					$this->manager->get_messages_table() => 's',
+					USERS_TABLE                          => 'u',
+				),
+				'WHERE'    => 'u.user_id = s.user_id AND s.topic_id = 0 AND s.msg_id < ' . (int) $first_id,
+				'ORDER_BY' => 's.created_at DESC, s.msg_id DESC',
+			);
+			$sql = $this->db->sql_build_query('SELECT', $sql_ary);
+			$result = $this->db->sql_query_limit($sql, 20);
+			$rows = $this->db->sql_fetchrowset($result);
+			$this->db->sql_freeresult($result);
+
+			$messages = $this->manager->format_messages($rows);
+		}
+
+		return new JsonResponse(array(
+			'topic_id' => $topic_id,
+			'messages' => $messages,
+		));
+	}
+
+	public function fetch_topics($forum_id)
+	{
+		$this->language->add_lang('shoutbox', 'isaac/shoutbox');
+		$this->assert_can_view();
+
+		$forum_id = (int) $forum_id;
+		if ($forum_id <= 0 || !$this->auth->acl_get('f_read', $forum_id))
+		{
+			return new JsonResponse(array(
+				'forum_id' => $forum_id,
+				'topics'   => array(),
+			));
+		}
+
+		$icons = array();
+		$sql_icons = 'SELECT icons_id, icons_url
+			FROM ' . ICONS_TABLE;
+		$res_icons = $this->db->sql_query($sql_icons);
+		while ($i_row = $this->db->sql_fetchrow($res_icons))
+		{
+			$icons[(int) $i_row['icons_id']] = (string) $i_row['icons_url'];
+		}
+		$this->db->sql_freeresult($res_icons);
+
+		$icons_base_url = generate_board_url() . '/' . $this->config['icons_path'] . '/';
+
+		$sql = 'SELECT topic_id, topic_title, icon_id, topic_time, topic_poster, topic_first_poster_name, topic_first_poster_colour, topic_last_post_time
+			FROM ' . TOPICS_TABLE . '
+			WHERE forum_id = ' . (int) $forum_id . '
+				AND topic_visibility = ' . ITEM_APPROVED . '
+				AND topic_moved_id = 0
+			ORDER BY topic_type DESC, topic_last_post_time DESC';
+		$result = $this->db->sql_query_limit($sql, 50);
+
+		$topics = array();
+		while ($row = $this->db->sql_fetchrow($result))
+		{
+			$icon_id = (int) $row['icon_id'];
+			$icon_url = ($icon_id > 0 && isset($icons[$icon_id]))
+				? ($icons_base_url . $icons[$icon_id])
+				: '';
+
+			$author_html = get_username_string(
+				'full',
+				(int) $row['topic_poster'],
+				(string) $row['topic_first_poster_name'],
+				(string) $row['topic_first_poster_colour'],
+				(string) $row['topic_first_poster_name']
+			);
+
+			$date_str = $this->user->format_date((int) $row['topic_time'], 'l d.m.Y H:i');
+			$meta_html = $this->language->lang('POST_BY_AUTHOR') . ' ' . $author_html . ' &raquo; ' . $date_str;
+
+			$topics[] = array(
+				'id'        => (int) $row['topic_id'],
+				'title'     => htmlspecialchars_decode(censor_text($row['topic_title']), ENT_COMPAT),
+				'icon_url'  => $icon_url,
+				'meta_html' => $meta_html,
+			);
+		}
 		$this->db->sql_freeresult($result);
 
-		return new JsonResponse([
-			'messages' => $this->manager->format_messages($rows),
-		]);
+		return new JsonResponse(array(
+			'forum_id' => $forum_id,
+			'topics'   => $topics,
+		));
+	}
+
+	public function fetch_profile($user_id)
+	{
+		$this->language->add_lang('shoutbox', 'isaac/shoutbox');
+		$this->assert_can_view();
+
+		$profile = $this->manager->get_user_profile_card((int) $user_id, $this->root_path, $this->php_ext);
+		if (!$profile)
+		{
+			throw new http_exception(404, 'NO_USER');
+		}
+
+		return new JsonResponse(array(
+			'status'  => 'ok',
+			'profile' => $profile,
+		));
 	}
 
 	public function send_message()
@@ -231,6 +482,9 @@ class main_controller
 			throw new http_exception(403, 'FORM_INVALID');
 		}
 
+		$topic_row = $this->resolve_topic_room($this->request->variable('topic_id', 0));
+		$topic_id = $topic_row ? (int) $topic_row['topic_id'] : 0;
+
 		$flood_interval = (int) ($this->config['isaac_sb_flood_interval'] ?? 3);
 		if ($flood_interval > 0 && !$this->auth->acl_get('m_isaac_sb_delete'))
 		{
@@ -238,8 +492,17 @@ class main_controller
 				FROM ' . $this->manager->get_messages_table() . '
 				WHERE user_id = ' . (int) $this->user->data['user_id'];
 			$result = $this->db->sql_query($sql);
-			$last_time = (int) $this->db->sql_fetchfield('last_time', false, $result);
+			$last_lobby_time = (int) $this->db->sql_fetchfield('last_time', false, $result);
 			$this->db->sql_freeresult($result);
+
+			$sql = 'SELECT MAX(post_time) AS last_post_time
+				FROM ' . POSTS_TABLE . '
+				WHERE poster_id = ' . (int) $this->user->data['user_id'];
+			$result = $this->db->sql_query($sql);
+			$last_post_time = (int) $this->db->sql_fetchfield('last_post_time', false, $result);
+			$this->db->sql_freeresult($result);
+
+			$last_time = max($last_lobby_time, $last_post_time);
 
 			if ($last_time > 0 && (time() - $last_time) < $flood_interval)
 			{
@@ -254,38 +517,117 @@ class main_controller
 		}
 
 		$max_length = (int) ($this->config['isaac_sb_max_length'] ?? 500);
-		if ($max_length > 0 && mb_strlen($text, 'UTF-8') > $max_length)
+		$decoded_len = mb_strlen(htmlspecialchars_decode($text, ENT_COMPAT), 'UTF-8');
+		if ($max_length > 0 && $decoded_len > $max_length)
 		{
 			throw new http_exception(400, $this->language->lang('ISAAC_SB_TOO_LONG', $max_length));
 		}
 
-		$uid = $bitfield = $flags = '';
-		$allow_bbcode = (bool) $this->auth->acl_get('u_isaac_sb_bbcode');
-		generate_text_for_storage($text, $uid, $bitfield, $flags, $allow_bbcode, true, true);
+		if ($topic_row)
+		{
+			$forum_id = (int) $topic_row['forum_id'];
+			$is_locked = ((int) $topic_row['topic_status'] === ITEM_LOCKED) || ((int) $topic_row['forum_status'] === ITEM_LOCKED);
 
-		$sql_ary = [
-			'user_id'         => (int) $this->user->data['user_id'],
-			'created_at'      => time(),
-			'message_text'    => $text,
-			'bbcode_uid'      => $uid,
-			'bbcode_bitfield' => $bitfield,
-			'bbcode_options'  => $flags,
-		];
+			if (!$this->auth->acl_get('f_reply', $forum_id) || ($is_locked && !$this->auth->acl_get('m_lock', $forum_id)))
+			{
+				throw new http_exception(403, 'ISAAC_SB_NO_PERMISSION');
+			}
 
-		/**
-		 * Modify shoutbox message data before inserting into the database.
-		 *
-		 * @event isaac.shoutbox.send_message_before
-		 * @var	array	sql_ary	Array with message data to insert
-		 * @since 1.0.0
-		 */
-		$vars = array('sql_ary');
-		extract($this->dispatcher->trigger_event('isaac.shoutbox.send_message_before', compact($vars)));
+			if (!function_exists('submit_post'))
+			{
+				include($this->root_path . 'includes/functions_posting.' . $this->php_ext);
+			}
+			if (!class_exists('parse_message'))
+			{
+				include($this->root_path . 'includes/message_parser.' . $this->php_ext);
+			}
 
-		$sql = 'INSERT INTO ' . $this->manager->get_messages_table() . ' ' . $this->db->sql_build_array('INSERT', $sql_ary);
-		$this->db->sql_query($sql);
+			$allow_bbcode = (bool) $this->auth->acl_get('u_isaac_sb_bbcode') && (bool) $this->auth->acl_get('f_bbcode', $forum_id);
+			$allow_smilies = (bool) $this->auth->acl_get('f_smilies', $forum_id);
+			$allow_urls = true;
 
-		return new JsonResponse(['status' => 'ok']);
+			$message_parser = new \parse_message();
+			$message_parser->message = $text;
+			$message_parser->parse($allow_bbcode, $allow_urls, $allow_smilies, false, false, false, true, true, 'isaac_shoutbox');
+
+			$subject = 'Re: ' . (string) $topic_row['topic_title'];
+			$data = array(
+				'topic_title'          => (string) $topic_row['topic_title'],
+				'topic_first_post_id'  => (int) $topic_row['topic_first_post_id'],
+				'topic_last_post_id'   => (int) $topic_row['topic_last_post_id'],
+				'topic_time_limit'     => (int) $topic_row['topic_time_limit'],
+				'topic_attachment'     => (int) $topic_row['topic_attachment'],
+				'post_id'              => 0,
+				'topic_id'             => $topic_id,
+				'forum_id'             => $forum_id,
+				'icon_id'              => 0,
+				'poster_id'            => (int) $this->user->data['user_id'],
+				'enable_sig'           => (bool) ($this->user->data['user_options'] & 1),
+				'enable_bbcode'        => $allow_bbcode,
+				'enable_smilies'       => $allow_smilies,
+				'enable_urls'          => $allow_urls,
+				'enable_indexing'      => true,
+				'message_md5'          => md5($message_parser->message),
+				'post_time'            => time(),
+				'post_edit_locked'     => 0,
+				'post_subject'         => $subject,
+				'message'              => $message_parser->message,
+				'bbcode_bitfield'      => $message_parser->bbcode_bitfield,
+				'bbcode_uid'           => $message_parser->bbcode_uid,
+				'post_edit_reason'     => '',
+				'topic_status'         => (int) $topic_row['topic_status'],
+				'topic_type'           => (int) $topic_row['topic_type'],
+				'topic_posters'        => '',
+				'forum_parents'        => (string) $topic_row['forum_parents'],
+				'forum_name'           => (string) $topic_row['forum_name'],
+				'notify'               => false,
+				'notify_set'           => false,
+				'poster_ip'            => (string) $this->user->ip,
+				'force_approved_state' => ITEM_APPROVED,
+				'force_visibility'     => ITEM_APPROVED,
+			);
+
+			$poll = array();
+			submit_post('reply', $subject, (string) $this->user->data['username'], (int) $topic_row['topic_type'], $poll, $data);
+		}
+		else
+		{
+			$uid = $bitfield = $flags = '';
+			$allow_bbcode = (bool) $this->auth->acl_get('u_isaac_sb_bbcode');
+			generate_text_for_storage($text, $uid, $bitfield, $flags, $allow_bbcode, true, true, true, true, true, true, 'isaac_shoutbox');
+
+			$sql_ary = array(
+				'topic_id'        => 0,
+				'user_id'         => (int) $this->user->data['user_id'],
+				'created_at'      => time(),
+				'message_text'    => $text,
+				'bbcode_uid'      => $uid,
+				'bbcode_bitfield' => $bitfield,
+				'bbcode_options'  => $flags,
+			);
+
+			/**
+			 * Event triggered before inserting a new shoutbox message into the database
+			 *
+			 * @event isaac.shoutbox.send_message_before
+			 * @var	array	sql_ary		Array with message data to be inserted
+			 * @since 1.0.0
+			 */
+			$vars = $this->dispatcher->trigger_event('isaac.shoutbox.send_message_before', array('sql_ary' => $sql_ary));
+			$sql_ary = $vars['sql_ary'];
+
+			$sql = 'INSERT INTO ' . $this->manager->get_messages_table() . ' ' . $this->db->sql_build_array('INSERT', $sql_ary);
+			$this->db->sql_query($sql);
+		}
+
+		$this->manager->set_user_typing(
+			(int) $this->user->data['user_id'],
+			(string) $this->user->data['username'],
+			false,
+			$topic_id
+		);
+
+		return new JsonResponse(array('status' => 'ok', 'topic_id' => $topic_id));
 	}
 
 	public function edit_message()
@@ -293,13 +635,10 @@ class main_controller
 		$this->language->add_lang('shoutbox', 'isaac/shoutbox');
 		$this->assert_can_view();
 		$this->assert_ajax_request();
-
-		if (!check_form_key('isaac_sb_edit'))
-		{
-			throw new http_exception(403, 'FORM_INVALID');
-		}
+		$this->assert_valid_ajax_token('isaac_sb_edit');
 
 		$msg_id = $this->request->variable('id', 0);
+		$topic_id = $this->request->variable('topic_id', 0);
 		$new_text = trim($this->request->variable('message', '', true));
 
 		if ($msg_id <= 0)
@@ -313,9 +652,59 @@ class main_controller
 		}
 
 		$max_length = (int) ($this->config['isaac_sb_max_length'] ?? 500);
-		if ($max_length > 0 && mb_strlen($new_text, 'UTF-8') > $max_length)
+		$decoded_len = mb_strlen(htmlspecialchars_decode($new_text, ENT_COMPAT), 'UTF-8');
+		if ($max_length > 0 && $decoded_len > $max_length)
 		{
 			throw new http_exception(400, $this->language->lang('ISAAC_SB_TOO_LONG', $max_length));
+		}
+
+		if ($topic_id > 0)
+		{
+			$post_row = $this->get_topic_post_row($msg_id, $topic_id);
+			if (!$post_row)
+			{
+				throw new http_exception(404, 'ISAAC_SB_NOT_FOUND');
+			}
+
+			if (!$this->manager->can_edit_post($post_row))
+			{
+				throw new http_exception(403, 'ISAAC_SB_NO_PERMISSION');
+			}
+
+			$uid = $bitfield = $flags = '';
+			$allow_bbcode = (bool) $post_row['enable_bbcode'];
+			$allow_urls = (bool) $post_row['enable_magic_url'];
+			$allow_smilies = (bool) $post_row['enable_smilies'];
+			generate_text_for_storage($new_text, $uid, $bitfield, $flags, $allow_bbcode, $allow_urls, $allow_smilies, true, true, true, true, 'isaac_shoutbox');
+
+			$sql_ary = array(
+				'post_text'       => $new_text,
+				'post_checksum'   => md5($new_text),
+				'bbcode_uid'      => $uid,
+				'bbcode_bitfield' => $bitfield,
+				'post_edit_time'  => time(),
+				'post_edit_user'  => (int) $this->user->data['user_id'],
+				'post_edit_count' => (int) $post_row['post_edit_count'] + 1,
+			);
+
+			$sql = 'UPDATE ' . POSTS_TABLE . '
+				SET ' . $this->db->sql_build_array('UPDATE', $sql_ary) . '
+				WHERE post_id = ' . (int) $msg_id;
+			$this->db->sql_query($sql);
+
+			$raw_decoded = $new_text;
+			decode_message($raw_decoded, $uid);
+			$raw_decoded = htmlspecialchars_decode($raw_decoded, ENT_COMPAT);
+
+			$rendered_html = $this->manager->render_single_message($new_text, $uid, $bitfield, $flags);
+			$this->record_sync_event('edit', (int) $topic_id, (int) $msg_id, $rendered_html);
+
+			return new JsonResponse(array(
+				'status'  => 'ok',
+				'id'      => (int) $msg_id,
+				'message' => $rendered_html,
+				'raw'     => $raw_decoded,
+			));
 		}
 
 		$row = $this->manager->get_message($msg_id);
@@ -331,14 +720,14 @@ class main_controller
 
 		$uid = $bitfield = $flags = '';
 		$allow_bbcode = (bool) $this->auth->acl_get('u_isaac_sb_bbcode');
-		generate_text_for_storage($new_text, $uid, $bitfield, $flags, $allow_bbcode, true, true);
+		generate_text_for_storage($new_text, $uid, $bitfield, $flags, $allow_bbcode, true, true, true, true, true, true, 'isaac_shoutbox');
 
-		$sql_ary = [
+		$sql_ary = array(
 			'message_text'    => $new_text,
 			'bbcode_uid'      => $uid,
 			'bbcode_bitfield' => $bitfield,
 			'bbcode_options'  => $flags,
-		];
+		);
 
 		$sql = 'UPDATE ' . $this->manager->get_messages_table() . '
 			SET ' . $this->db->sql_build_array('UPDATE', $sql_ary) . '
@@ -347,13 +736,17 @@ class main_controller
 
 		$raw_decoded = $new_text;
 		decode_message($raw_decoded, $uid);
+		$raw_decoded = htmlspecialchars_decode($raw_decoded, ENT_COMPAT);
 
-		return new JsonResponse([
+		$rendered_html = $this->manager->render_single_message($new_text, $uid, $bitfield, $flags);
+		$this->record_sync_event('edit', 0, (int) $msg_id, $rendered_html);
+
+		return new JsonResponse(array(
 			'status'  => 'ok',
 			'id'      => (int) $msg_id,
-			'message' => $this->manager->render_single_message($new_text, $uid, $bitfield, $flags),
+			'message' => $rendered_html,
 			'raw'     => $raw_decoded,
-		]);
+		));
 	}
 
 	public function delete_message()
@@ -361,16 +754,36 @@ class main_controller
 		$this->language->add_lang('shoutbox', 'isaac/shoutbox');
 		$this->assert_can_view();
 		$this->assert_ajax_request();
-
-		if (!check_form_key('isaac_sb_delete'))
-		{
-			throw new http_exception(403, 'FORM_INVALID');
-		}
+		$this->assert_valid_ajax_token('isaac_sb_delete');
 
 		$msg_id = $this->request->variable('id', 0);
+		$topic_id = $this->request->variable('topic_id', 0);
 		if ($msg_id <= 0)
 		{
 			throw new http_exception(400, 'ISAAC_SB_MISSING_ID');
+		}
+
+		if ($topic_id > 0)
+		{
+			$post_row = $this->get_topic_post_row($msg_id, $topic_id);
+			if (!$post_row)
+			{
+				throw new http_exception(404, 'ISAAC_SB_NOT_FOUND');
+			}
+
+			if (!$this->manager->can_delete_post($post_row))
+			{
+				throw new http_exception(403, 'ISAAC_SB_NO_PERMISSION');
+			}
+
+			if (!function_exists('delete_posts'))
+			{
+				include($this->root_path . 'includes/functions_admin.' . $this->php_ext);
+			}
+			delete_posts('post_id', array((int) $msg_id));
+			$this->record_sync_event('delete', (int) $topic_id, (int) $msg_id);
+
+			return new JsonResponse(array('status' => 'ok', 'id' => (int) $msg_id));
 		}
 
 		$row = $this->manager->get_message($msg_id);
@@ -387,8 +800,9 @@ class main_controller
 		$sql = 'DELETE FROM ' . $this->manager->get_messages_table() . '
 			WHERE msg_id = ' . (int) $msg_id;
 		$this->db->sql_query($sql);
+		$this->record_sync_event('delete', 0, (int) $msg_id);
 
-		return new JsonResponse(['status' => 'ok', 'id' => (int) $msg_id]);
+		return new JsonResponse(array('status' => 'ok', 'id' => (int) $msg_id));
 	}
 
 	public function fetch_smilies()
@@ -402,8 +816,8 @@ class main_controller
 			ORDER BY smiley_order ASC';
 		$result = $this->db->sql_query($sql);
 
-		$smilies = [];
-		$seen = [];
+		$smilies = array();
+		$seen = array();
 		$base_url = generate_board_url() . '/' . $this->config['smilies_path'] . '/';
 
 		while ($row = $this->db->sql_fetchrow($result))
@@ -414,13 +828,13 @@ class main_controller
 			}
 			$seen[$row['smiley_url']] = true;
 
-			$smilies[] = [
+			$smilies[] = array(
 				'code'    => $row['code'],
 				'emotion' => $row['emotion'],
 				'url'     => $base_url . $row['smiley_url'],
 				'width'   => (int) $row['smiley_width'],
 				'height'  => (int) $row['smiley_height'],
-			];
+			);
 		}
 		$this->db->sql_freeresult($result);
 
@@ -439,13 +853,10 @@ class main_controller
 			throw new http_exception(403, 'ISAAC_SB_NO_PERMISSION');
 		}
 
-		if (!check_form_key('isaac_sb_status'))
-		{
-			throw new http_exception(403, 'FORM_INVALID');
-		}
+		$this->assert_valid_ajax_token('isaac_sb_status');
 
 		$status = $this->request->variable('status', 'online');
-		if (!in_array($status, ['online', 'idle', 'dnd', 'invisible'], true))
+		if (!in_array($status, array('online', 'idle', 'dnd', 'invisible'), true))
 		{
 			$status = 'online';
 		}
@@ -461,15 +872,195 @@ class main_controller
 		$until = ($status !== 'online' && $duration > 0) ? ($now + $duration) : 0;
 		$saved_status = $this->manager->set_user_status($uid, $status, $until);
 
-		$online = $this->manager->get_online_users();
+		if ($saved_status === 'invisible')
+		{
+			$this->manager->set_user_typing($uid, (string) $this->user->data['username'], false, 0);
+		}
 
-		return new JsonResponse([
+		$online = $this->manager->get_online_users();
+		$new_status_key = $this->manager->build_ajax_token('isaac_sb_status');
+
+		return new JsonResponse(array(
 			'status'           => 'ok',
 			'user_status'      => $saved_status,
 			'status_remaining' => ($saved_status !== 'online' && $until > $now) ? ($until - $now) : 0,
+			'status_time'      => $new_status_key['creation_time'],
+			'status_token'     => $new_status_key['form_token'],
 			'online_count'     => $online['count'],
 			'online_users'     => $online['users'],
-		]);
+		));
+	}
+
+	public function update_typing()
+	{
+		$this->language->add_lang('shoutbox', 'isaac/shoutbox');
+		$this->assert_can_view();
+		$this->assert_ajax_request();
+
+		$uid = (int) $this->user->data['user_id'];
+		if ($uid === ANONYMOUS || !empty($this->user->data['is_bot']) || !$this->auth->acl_get('u_isaac_sb_post'))
+		{
+			return new JsonResponse(array('status' => 'ignored'));
+		}
+
+		$topic_row = $this->resolve_topic_room($this->request->variable('topic_id', 0));
+		$topic_id = $topic_row ? (int) $topic_row['topic_id'] : 0;
+		$is_typing = (bool) $this->request->variable('typing', 1);
+		$this->manager->set_user_typing($uid, (string) $this->user->data['username'], $is_typing, $topic_id);
+
+		return new JsonResponse(array('status' => 'ok'));
+	}
+
+	protected function record_sync_event($type, $topic_id, $msg_id, $html = '')
+	{
+		$now = time();
+		$events = $this->cache->get('_isaac_sb_sync');
+		$events = is_array($events) ? $events : array();
+
+		$filtered = array();
+		foreach ($events as $ev)
+		{
+			if (is_array($ev) && !empty($ev['expires']) && (int) $ev['expires'] > $now)
+			{
+				$filtered[] = $ev;
+			}
+		}
+
+		$filtered[] = array(
+			'type'     => (string) $type,
+			'topic_id' => (int) $topic_id,
+			'id'       => (int) $msg_id,
+			'message'  => (string) $html,
+			'expires'  => $now + 90,
+		);
+
+		if (count($filtered) > 60)
+		{
+			$filtered = array_slice($filtered, -60);
+		}
+
+		$this->cache->put('_isaac_sb_sync', $filtered, 90);
+	}
+
+	protected function get_recent_sync_events($topic_id)
+	{
+		$edited = array();
+		$deleted = array();
+
+		$now = time();
+		$events = $this->cache->get('_isaac_sb_sync');
+		if (!is_array($events) || empty($events))
+		{
+			return array('edited' => $edited, 'deleted' => $deleted);
+		}
+
+		$topic_id = (int) $topic_id;
+		foreach ($events as $ev)
+		{
+			if (!is_array($ev) || empty($ev['expires']) || (int) $ev['expires'] <= $now)
+			{
+				continue;
+			}
+			if ((int) ($ev['topic_id'] ?? 0) !== $topic_id)
+			{
+				continue;
+			}
+			$id = (int) ($ev['id'] ?? 0);
+			if ($id <= 0)
+			{
+				continue;
+			}
+			if (($ev['type'] ?? '') === 'delete')
+			{
+				$deleted[$id] = $id;
+				unset($edited[$id]);
+			}
+			else if (($ev['type'] ?? '') === 'edit' && !isset($deleted[$id]))
+			{
+				$edited[$id] = array(
+					'id'      => $id,
+					'message' => (string) ($ev['message'] ?? ''),
+				);
+			}
+		}
+
+		return array(
+			'edited'  => array_values($edited),
+			'deleted' => array_values($deleted),
+		);
+	}
+
+	protected function resolve_topic_room($topic_id)
+	{
+		$topic_id = (int) $topic_id;
+		if ($topic_id <= 0)
+		{
+			return null;
+		}
+
+		$sql = 'SELECT t.*, f.forum_status, f.forum_parents, f.forum_name
+			FROM ' . TOPICS_TABLE . ' t
+			INNER JOIN ' . FORUMS_TABLE . ' f ON f.forum_id = t.forum_id
+			WHERE t.topic_id = ' . (int) $topic_id . '
+				AND t.topic_visibility = ' . ITEM_APPROVED . '
+				AND t.topic_moved_id = 0';
+		$result = $this->db->sql_query($sql);
+		$row = $this->db->sql_fetchrow($result);
+		$this->db->sql_freeresult($result);
+
+		if (!$row || !$this->auth->acl_get('f_read', (int) $row['forum_id']))
+		{
+			throw new http_exception(403, 'ISAAC_SB_TOPIC_NOT_FOUND');
+		}
+
+		return $row;
+	}
+
+	protected function get_topic_post_row($post_id, $topic_id)
+	{
+		$sql = 'SELECT p.*, t.topic_status, f.forum_status
+			FROM ' . POSTS_TABLE . ' p
+			INNER JOIN ' . TOPICS_TABLE . ' t ON t.topic_id = p.topic_id
+			INNER JOIN ' . FORUMS_TABLE . ' f ON f.forum_id = p.forum_id
+			WHERE p.post_id = ' . (int) $post_id . '
+				AND p.topic_id = ' . (int) $topic_id . '
+				AND p.post_visibility = ' . ITEM_APPROVED;
+		$result = $this->db->sql_query($sql);
+		$row = $this->db->sql_fetchrow($result);
+		$this->db->sql_freeresult($result);
+
+		if (!$row || !$this->auth->acl_get('f_read', (int) $row['forum_id']))
+		{
+			return null;
+		}
+
+		return $row;
+	}
+
+	protected function assert_valid_ajax_token($form_name)
+	{
+		$creation_time = abs($this->request->variable('creation_time', 0));
+		$token = $this->request->variable('form_token', '');
+		$timespan = (int) ($this->config['form_token_lifetime'] ?? 7200);
+		$now = time();
+
+		if ($creation_time <= 0 || $token === '')
+		{
+			throw new http_exception(403, 'FORM_INVALID');
+		}
+
+		if ($timespan !== -1 && ($creation_time <= ($now - $timespan) || $creation_time > ($now + 5)))
+		{
+			throw new http_exception(403, 'FORM_INVALID');
+		}
+
+		$token_sid = ($this->user->data['user_id'] == ANONYMOUS && !empty($this->config['form_token_sid_guests'])) ? $this->user->session_id : '';
+		$expected = sha1($creation_time . $this->user->data['user_form_salt'] . $form_name . $token_sid);
+
+		if (!hash_equals($expected, $token))
+		{
+			throw new http_exception(403, 'FORM_INVALID');
+		}
 	}
 
 	protected function assert_can_view()

@@ -19,10 +19,10 @@ if (empty($lang) || !is_array($lang))
 }
 
 $lang = array_merge($lang, [
-	'ACP_ISAAC_SB_TITLE'            => 'צ׳אט קהילתי',
-	'ACP_ISAAC_SB_SETTINGS'         => 'הגדרות צ׳אט',
+	'ACP_ISAAC_SB_TITLE'            => 'תיבת צ׳אט',
+	'ACP_ISAAC_SB_SETTINGS'         => 'הגדרות תיבת צ׳אט',
 
-	'LOG_ISAAC_SB_PRUNED'           => '<strong>ניקוי אוטומטי של הודעות צ׳אט</strong><br />» נמחקו %d הודעות ישנות',
-	'LOG_ISAAC_SB_PURGED'           => '<strong>מחיקה ידנית של כל הודעות הצ׳אט</strong><br />» נמחקו %d הודעות',
-	'LOG_ISAAC_SB_SETTINGS_UPDATED' => '<strong>הגדרות הצ׳אט עודכנו</strong>',
+	'LOG_ISAAC_SB_PRUNED'           => '<strong>ניקוי הודעות מתיבת הצ׳אט</strong><br />» נמחקו %d הודעות ישנות',
+	'LOG_ISAAC_SB_PURGED'           => '<strong>מחיקת כל הודעות תיבת הצ׳אט</strong><br />» נמחקו %d הודעות',
+	'LOG_ISAAC_SB_SETTINGS_UPDATED' => '<strong>עודכנו הגדרות תיבת הצ׳אט</strong>',
 ]);

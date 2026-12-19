@@ -6,9 +6,22 @@ services:
         class: isaac\shoutbox\core\shout_manager
         arguments:
             - '@auth'
+            - '@cache.driver'
             - '@config'
             - '@dbal.conn'
             - '@language'
+            - '@user'
+            - '%isaac.shoutbox.tables.messages%'
+
+    isaac.shoutbox.acp_helper:
+        class: isaac\shoutbox\core\acp_helper
+        arguments:
+            - '@config'
+            - '@dbal.conn'
+            - '@language'
+            - '@log'
+            - '@request'
+            - '@template'
             - '@user'
             - '%isaac.shoutbox.tables.messages%'
 
@@ -16,6 +29,7 @@ services:
         class: isaac\shoutbox\controller\main_controller
         arguments:
             - '@auth'
+            - '@cache.driver'
             - '@config'
             - '@controller.helper'
             - '@dbal.conn'
@@ -25,6 +39,8 @@ services:
             - '@template'
             - '@user'
             - '@isaac.shoutbox.manager'
+            - '%core.root_path%'
+            - '%core.php_ext%'
 
     isaac.shoutbox.listener:
         class: isaac\shoutbox\event\main_listener
@@ -32,10 +48,13 @@ services:
             - '@auth'
             - '@config'
             - '@controller.helper'
+            - '@dbal.conn'
             - '@language'
             - '@request'
             - '@template'
             - '@user'
+            - '@isaac.shoutbox.manager'
+            - '%isaac.shoutbox.tables.messages%'
             - '%core.root_path%'
             - '%core.php_ext%'
         tags:

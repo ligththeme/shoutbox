@@ -10,35 +10,69 @@
 		fetchUrl: $wrapper.data('fetch-url'),
 		fetchNewUrl: $wrapper.data('fetch-new-url'),
 		fetchOldUrl: $wrapper.data('fetch-old-url'),
+		fetchTopicsUrl: $wrapper.data('fetch-topics-url'),
+		profileUrl: $wrapper.data('profile-url'),
 		sendUrl: $wrapper.data('send-url'),
 		editUrl: $wrapper.data('edit-url'),
 		deleteUrl: $wrapper.data('delete-url'),
 		smiliesUrl: $wrapper.data('smilies-url'),
 		statusUrl: $wrapper.data('status-url'),
+		typingUrl: $wrapper.data('typing-url'),
 		userStatus: $wrapper.data('user-status') || 'online',
 		statusRemaining: parseInt($wrapper.data('status-remaining'), 10) || 0,
-		statusTime: $wrapper.data('status-time') || 0,
+		statusTime: parseInt($wrapper.data('status-time'), 10) || 0,
 		statusToken: $wrapper.data('status-token') || '',
 		refreshMs: parseInt($wrapper.data('refresh-ms'), 10) || 5000,
 		maxLength: parseInt($wrapper.data('max-length'), 10) || 500,
 		canQuote: parseInt($wrapper.data('can-quote'), 10) === 1,
+		lobbyLabel: $wrapper.data('lobby-label') || 'Lobby',
+		lobbyDesc: $wrapper.data('lobby-desc') || 'Board index · Main live chat',
+		noTopicsLabel: $wrapper.data('no-topics') || 'No topics found in this forum.',
 		mentionTitle: $wrapper.data('mention-title') || 'Mention user',
 		groupAdmins: $wrapper.data('group-admins') || 'Administrators',
 		groupMods: $wrapper.data('group-mods') || 'Global moderators',
+		groupBots: $wrapper.data('group-bots') || 'Bots',
 		groupOnline: $wrapper.data('group-online') || 'Online',
+		typingOne: $wrapper.data('typing-one') || '%s is typing...',
+		typingTwo: $wrapper.data('typing-two') || '%1$s and %2$s are typing...',
+		typingMany: $wrapper.data('typing-many') || 'Several users are typing...',
 		errorTitle: $wrapper.data('error-title') || 'Error',
 		confirmTitle: $wrapper.data('confirm-title') || 'Confirm',
 		deleteConfirm: $wrapper.data('delete-confirm') || 'Are you sure?',
 		yesLabel: $wrapper.data('yes-label') || 'Yes',
-		noLabel: $wrapper.data('no-label') || 'No'
+		noLabel: $wrapper.data('no-label') || 'No',
+		profilePosts: $wrapper.data('profile-posts') || 'Posts',
+		profileJoined: $wrapper.data('profile-joined') || 'Joined',
+		profileView: $wrapper.data('profile-view') || 'View profile',
+		profilePm: $wrapper.data('profile-pm') || 'Send private message',
+		profileLoading: $wrapper.data('profile-loading') || 'Loading profile...',
+		fsEnter: $wrapper.data('fs-enter') || 'Enter fullscreen',
+		fsExit: $wrapper.data('fs-exit') || 'Exit fullscreen',
+		fsActive: $wrapper.data('fs-active') || 'Already running in fullscreen mode',
+		iosFsTitle: $wrapper.data('ios-fs-title') || 'Fullscreen on iPhone',
+		iosFsBody: $wrapper.data('ios-fs-body') || ''
+	};
+
+	var latestTokens = {
+		edit: null,
+		delete: null,
+		status: (cfg.statusTime && cfg.statusToken) ? {
+			creation_time: cfg.statusTime,
+			form_token: cfg.statusToken
+		} : null
 	};
 
 	var pollTimer = null;
+	var currentTopicId = 0;
 	var firstMsgId = 0;
 	var lastMsgId = 0;
 	var isLoadingOld = false;
 	var hasMoreOld = true;
 	var smiliesLoaded = false;
+	var profileCache = {};
+
+	var lastTypingSentAt = 0;
+	var typingStopTimer = null;
 
 	var currentStatus = cfg.userStatus;
 	var statusEndAt = (cfg.userStatus !== 'online' && cfg.statusRemaining > 0)
@@ -50,6 +84,32 @@
 	var baseTitle = document.title;
 	var unreadCount = 0;
 	var windowFocused = true;
+	var initialRoomsHtml = $('#isaac_sb_rooms_list').html() || '';
+
+	function updateLatestTokens(tokens) {
+		if (!tokens || typeof tokens !== 'object') {
+			return;
+		}
+		if (tokens.edit && tokens.edit.form_token) {
+			latestTokens.edit = tokens.edit;
+		}
+		if (tokens.delete && tokens.delete.form_token) {
+			latestTokens.delete = tokens.delete;
+		}
+		if (tokens.status && tokens.status.form_token) {
+			latestTokens.status = tokens.status;
+			cfg.statusTime = tokens.status.creation_time;
+			cfg.statusToken = tokens.status.form_token;
+		}
+	}
+
+	function isMobileViewport() {
+		return window.matchMedia && window.matchMedia('(max-width: 700px)').matches;
+	}
+
+	function isTouchDevice() {
+		return window.matchMedia && window.matchMedia('(hover: none)').matches;
+	}
 
 	$(window).on('focus', function() {
 		windowFocused = true;
@@ -60,7 +120,11 @@
 	});
 
 	function buildIdUrl(templateUrl, idValue) {
-		return String(templateUrl).replace(/\/0(\?|$)/, '/' + String(idValue) + '$1');
+		var raw = String(templateUrl);
+		var parts = raw.split('?');
+		var path = parts[0].replace(/\/0$/, '').replace(/\/+$/, '');
+		var query = parts.length > 1 ? '?' + parts.slice(1).join('?') : '';
+		return path + '/' + String(idValue) + query;
 	}
 
 	function playBeep() {
@@ -90,10 +154,10 @@
 		var $btn = $('#isaac_sb_sound_btn');
 		var effectivelyMuted = (!soundEnabled || currentStatus === 'dnd');
 		if (!effectivelyMuted) {
-			$btn.html('<i class="icon fa-volume-up fa-fw" aria-hidden="true"></i>')
+			$btn.html('<i class="icon fa-bell fa-fw" aria-hidden="true"></i>')
 				.attr('title', $btn.data('on-title'));
 		} else {
-			$btn.html('<i class="icon fa-volume-off fa-fw" aria-hidden="true"></i>')
+			$btn.html('<i class="icon fa-bell-slash fa-fw" aria-hidden="true"></i>')
 				.attr('title', $btn.data('off-title'));
 		}
 	}
@@ -155,9 +219,19 @@
 		var $opt = $('#isaac_sb_status_menu .isaac-sb-status-opt[data-status="' + currentStatus + '"]');
 		var label = $opt.length ? $opt.data('label') : currentStatus;
 
-		$('#isaac_sb_status_btn_dot')
-			.removeClass('is-online is-idle is-dnd is-invisible')
+		var $btnDot = $('#isaac_sb_status_btn_dot');
+		$btnDot.removeClass('is-online is-idle is-dnd is-invisible')
 			.addClass('is-' + currentStatus);
+		var $btnIcon = $btnDot.find('.icon');
+		if ($btnIcon.length) {
+			$btnIcon.removeClass('fa-minus-circle fa-circle-o');
+			if (currentStatus === 'invisible') {
+				$btnIcon.addClass('fa-circle-o');
+			} else {
+				$btnIcon.addClass('fa-minus-circle');
+			}
+		}
+
 		$('#isaac_sb_status_btn_label').text(label);
 		syncSoundButton();
 
@@ -166,6 +240,58 @@
 		if (currentStatus !== 'online' && statusEndAt > 0) {
 			countdownTimer = setInterval(updateCountdownDisplay, 1000);
 		}
+	}
+
+	function renderTypingIndicator(typingUsers) {
+		var $bar = $('#isaac_sb_typing_bar');
+		var $text = $('#isaac_sb_typing_text');
+		if (!$bar.length) {
+			return;
+		}
+
+		if (!Array.isArray(typingUsers) || !typingUsers.length) {
+			$bar.removeClass('is-active');
+			$text.text('');
+			return;
+		}
+
+		var label = '';
+		if (typingUsers.length === 1) {
+			label = String(cfg.typingOne).replace('%s', typingUsers[0]).replace('%1$s', typingUsers[0]);
+		} else if (typingUsers.length === 2) {
+			label = String(cfg.typingTwo)
+				.replace('%1$s', typingUsers[0])
+				.replace('%2$s', typingUsers[1]);
+		} else {
+			label = String(cfg.typingMany);
+		}
+
+		$text.text(label);
+		$bar.addClass('is-active');
+	}
+
+	function sendTypingSignal(isTyping) {
+		if (!cfg.typingUrl) {
+			return;
+		}
+		if (isTyping) {
+			var now = Date.now();
+			if (now - lastTypingSentAt < 3000) {
+				return;
+			}
+			lastTypingSentAt = now;
+		} else {
+			lastTypingSentAt = 0;
+		}
+
+		$.ajax({
+			url: cfg.typingUrl,
+			method: 'POST',
+			data: {
+				typing: isTyping ? 1 : 0,
+				topic_id: currentTopicId
+			}
+		});
 	}
 
 	function renderOnlineUsers(users, count) {
@@ -177,9 +303,10 @@
 		}
 
 		var groups = {
-			admin: { label: cfg.groupAdmins, items: [] },
-			mod: { label: cfg.groupMods, items: [] },
-			user: { label: cfg.groupOnline, items: [] }
+			admin: { label: cfg.groupAdmins, items: new Array() },
+			mod: { label: cfg.groupMods, items: new Array() },
+			bot: { label: cfg.groupBots, items: new Array() },
+			user: { label: cfg.groupOnline, items: new Array() }
 		};
 
 		$.each(users, function(_, u) {
@@ -187,6 +314,8 @@
 				groups.admin.items.push(u);
 			} else if (u.role === 'mod') {
 				groups.mod.items.push(u);
+			} else if (u.role === 'bot') {
+				groups.bot.items.push(u);
 			} else {
 				groups.user.items.push(u);
 			}
@@ -195,7 +324,7 @@
 		var crownSvg = '<svg class="isaac-sb-role-crown" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="currentColor" d="M2 19h20v2H2v-2zm1-11l5 4 4-7 4 7 5-4-2 9H5L3 8z"/></svg>';
 		var $list = $('#isaac_sb_online_list').empty();
 
-		$.each(['admin', 'mod', 'user'], function(_, key) {
+		$.each(['admin', 'mod', 'bot', 'user'], function(_, key) {
 			var grp = groups[key];
 			if (!grp.items.length) {
 				return;
@@ -206,34 +335,64 @@
 				.appendTo($list);
 
 			$.each(grp.items, function(__, u) {
+				var uid = parseInt(u.id, 10) || 0;
 				var $li = $('<li class="isaac-sb-online-item"></li>');
 				var $avatarWrap = $('<div class="isaac-sb-online-avatar-wrap"></div>');
+
+				if (uid > 1) {
+					$avatarWrap.addClass('isaac-sb-profile-trigger')
+						.attr('data-user-id', uid)
+						.attr('data-user-role', u.role || 'user');
+				}
 
 				if (u.avatar) {
 					$avatarWrap.html(u.avatar);
 				} else {
-					$avatarWrap.html('<div class="isaac-sb-online-avatar-fallback"><i class="icon fa-user fa-fw" aria-hidden="true"></i></div>');
+					var fallbackIcon = (u.role === 'bot') ? 'fa-android' : 'fa-user';
+					$avatarWrap.html('<div class="isaac-sb-online-avatar-fallback"><i class="icon ' + fallbackIcon + ' fa-fw" aria-hidden="true"></i></div>');
 				}
 
 				var st = u.status || 'online';
-				var dotClass = 'isaac-sb-status-dot is-' + st;
-				$avatarWrap.append('<span class="' + dotClass + '" aria-hidden="true"></span>');
+				if (st === 'online' && u.is_mobile) {
+					$avatarWrap.append('<span class="isaac-sb-status-mobile" aria-hidden="true"><i class="icon fa-mobile fa-fw"></i></span>');
+				} else if (st === 'dnd') {
+					$avatarWrap.append('<span class="isaac-sb-status-dnd" aria-hidden="true"><i class="icon fa-minus-circle fa-fw"></i></span>');
+				} else if (st === 'invisible') {
+					$avatarWrap.append('<span class="isaac-sb-status-invisible" aria-hidden="true"><i class="icon fa-circle-o fa-fw"></i></span>');
+				} else {
+					var dotClass = 'isaac-sb-status-dot is-' + st;
+					$avatarWrap.append('<span class="' + dotClass + '" aria-hidden="true"></span>');
+				}
 				$li.append($avatarWrap);
 
-				$li.append($('<span class="isaac-sb-online-name"></span>').html(u.user_html));
+				var $nameSpan = $('<span class="isaac-sb-online-name"></span>').html(u.user_html);
+				if (uid > 1) {
+					$nameSpan.addClass('isaac-sb-profile-trigger')
+						.attr('data-user-id', uid)
+						.attr('data-user-role', u.role || 'user');
+				}
+				$li.append($nameSpan);
 
 				if (u.role === 'admin') {
 					$li.append('<span class="isaac-sb-role-badge is-admin" aria-hidden="true">' + crownSvg + '</span>');
 				} else if (u.role === 'mod') {
 					$li.append('<span class="isaac-sb-role-badge is-mod" aria-hidden="true"><i class="icon fa-shield fa-fw"></i></span>');
+				} else if (u.role === 'bot') {
+					$li.append('<span class="isaac-sb-role-badge is-bot" aria-hidden="true"><i class="icon fa-android fa-fw"></i></span>');
 				}
 
-				if (cfg.canQuote && u.username) {
+				if (cfg.canQuote && u.username && u.role !== 'bot') {
+					$li.attr('data-has-mention', '1');
 					$('<button type="button" class="isaac-sb-act-btn isaac-sb-online-mention"></button>')
 						.attr('title', cfg.mentionTitle)
 						.html('<i class="icon fa-at fa-fw" aria-hidden="true"></i>')
 						.on('click', function() {
 							insertAtCursor('@' + u.username + ' ');
+							$li.removeClass('is-mention-open');
+							if (isMobileViewport() && $wrapper.hasClass('is-mobile-online-open')) {
+								$wrapper.removeClass('is-mobile-online-open');
+								scrollToBottom(true);
+							}
 						})
 						.appendTo($li);
 				}
@@ -241,6 +400,100 @@
 				$list.append($li);
 			});
 		});
+	}
+
+	function renderForumTopics(topics) {
+		var $list = $('#isaac_sb_rooms_list');
+		var selectedForumId = parseInt($('#isaac_sb_forum_select').val(), 10) || 0;
+
+		if (selectedForumId <= 0 && initialRoomsHtml) {
+			$list.removeClass('has-topics').html(initialRoomsHtml);
+			$list.find('.isaac-sb-room-item').removeClass('is-active');
+			if (currentTopicId === 0) {
+				$list.find('.isaac-sb-room-item.is-lobby').addClass('is-active');
+			}
+			return;
+		}
+
+		$list.toggleClass('has-topics', selectedForumId > 0).empty();
+
+		var $lobbyInfo = $('<span class="isaac-sb-room-info"></span>')
+			.append($('<span class="isaac-sb-room-name"></span>').text(cfg.lobbyLabel))
+			.append($('<span class="isaac-sb-room-meta"></span>').text(cfg.lobbyDesc));
+
+		var $lobbyItem = $('<li class="isaac-sb-room-item is-lobby" data-topic-id="0"></li>')
+			.attr('data-room-title', cfg.lobbyLabel)
+			.append('<span class="isaac-sb-room-icon"><i class="icon fa-home fa-fw" aria-hidden="true"></i></span>')
+			.append($lobbyInfo);
+
+		if (currentTopicId === 0) {
+			$lobbyItem.addClass('is-active');
+		}
+		$list.append($lobbyItem);
+
+		if (!Array.isArray(topics) || !topics.length) {
+			if (selectedForumId > 0) {
+				$('<li class="isaac-sb-rooms-empty"></li>').text(cfg.noTopicsLabel).appendTo($list);
+			}
+			return;
+		}
+
+		$.each(topics, function(_, t) {
+			var tid = parseInt(t.id, 10) || 0;
+			var $iconSlot = $('<span class="isaac-sb-room-icon"></span>');
+			if (t.icon_url) {
+				$('<img>').attr({ src: t.icon_url, alt: '' }).appendTo($iconSlot);
+			}
+
+			var $info = $('<span class="isaac-sb-room-info"></span>')
+				.append($('<span class="isaac-sb-room-name"></span>').text(t.title));
+
+			if (t.meta_html) {
+				$('<span class="isaac-sb-room-meta"></span>').html(t.meta_html).appendTo($info);
+			}
+
+			var $item = $('<li class="isaac-sb-room-item"></li>')
+				.attr('data-topic-id', tid)
+				.attr('data-room-title', t.title)
+				.attr('title', t.title)
+				.append($iconSlot)
+				.append($info);
+
+			if (currentTopicId === tid) {
+				$item.addClass('is-active');
+			}
+			$list.append($item);
+		});
+	}
+
+	function switchRoom(topicId, roomTitle) {
+		topicId = parseInt(topicId, 10) || 0;
+		currentTopicId = topicId;
+		$('#isaac_sb_topic_id').val(topicId);
+
+		$('#isaac_sb_rooms_list .isaac-sb-room-item').removeClass('is-active');
+		$('#isaac_sb_rooms_list .isaac-sb-room-item[data-topic-id="' + topicId + '"]').addClass('is-active');
+
+		var $badge = $('#isaac_sb_active_room_badge');
+		if (topicId > 0 && roomTitle) {
+			$badge.text('/ ' + roomTitle).attr('title', roomTitle).show();
+		} else {
+			$badge.hide().text('').removeAttr('title');
+		}
+
+		clearTimeout(pollTimer);
+		firstMsgId = 0;
+		lastMsgId = 0;
+		hasMoreOld = true;
+		isLoadingOld = false;
+		$('#isaac_sb_list').empty();
+		renderTypingIndicator(new Array());
+
+		if (isMobileViewport() && $wrapper.hasClass('is-mobile-rooms-open')) {
+			$wrapper.removeClass('is-mobile-rooms-open');
+		}
+
+		loadInitialMessages();
 	}
 
 	function updateCharCounter() {
@@ -304,17 +557,57 @@
 		phpbb.alert(cfg.errorTitle, msg);
 	}
 
+	function buildDayDivider(dayKey, dayLabel) {
+		var $div = $('<li class="isaac-sb-day-divider" role="separator"></li>').attr('data-day', dayKey);
+		$('<span></span>').text(dayLabel || dayKey).appendTo($div);
+		return $div;
+	}
+
+	function syncDayDividers() {
+		var $list = $('#isaac_sb_list');
+		$list.children('.isaac-sb-day-divider').remove();
+
+		var lastDay = '';
+		$list.children('.isaac-sb-row').each(function() {
+			var $row = $(this);
+			var dayKey = $row.attr('data-day') || '';
+			var dayLabel = $row.attr('data-day-label') || dayKey;
+			if (dayKey && dayKey !== lastDay) {
+				$row.before(buildDayDivider(dayKey, dayLabel));
+				lastDay = dayKey;
+			}
+		});
+	}
+
 	function buildMessageElement(msg) {
 		var $row = $('#isaac_sb_row_tpl').clone();
-		$row.attr('id', 'isaac_sb_msg_' + msg.id).data('msg', msg);
+		var uid = parseInt(msg.user_id, 10) || 0;
 
-		$row.find('[data-slot="avatar"]').html(msg.avatar || '');
-		$row.find('[data-slot="user"]').html(msg.user_html);
+		$row.attr('id', 'isaac_sb_msg_' + msg.id)
+			.attr('data-day', msg.day_key || '')
+			.attr('data-day-label', msg.day_label || '')
+			.data('msg', msg);
+
+		var avatarHtml = msg.avatar
+			? msg.avatar
+			: '<div class="isaac-sb-avatar-fallback"><i class="icon fa-user fa-fw" aria-hidden="true"></i></div>';
+		var $avatarSlot = $row.find('[data-slot="avatar"]').html(avatarHtml);
+
+		var $userSlot = $row.find('[data-slot="user"]').html(msg.user_html);
+
+		if (uid > 1) {
+			$avatarSlot.addClass('isaac-sb-profile-trigger').attr('data-user-id', uid);
+			$userSlot.addClass('isaac-sb-profile-trigger').attr('data-user-id', uid);
+		}
+
 		$row.find('[data-slot="date"]').text(msg.date);
 		$row.find('[data-slot="message"]').html(msg.message);
 
+		var hasAnyAction = false;
+
 		var $mentionBtn = $row.find('[data-action="mention"]');
 		if ($mentionBtn.length && msg.username) {
+			hasAnyAction = true;
 			$mentionBtn.show().on('click', function() {
 				insertAtCursor('@' + msg.username + ' ');
 			});
@@ -322,6 +615,7 @@
 
 		var $editBtn = $row.find('[data-action="edit"]');
 		if (msg.can_edit) {
+			hasAnyAction = true;
 			$editBtn.show().on('click', function() {
 				openInlineEdit($row);
 			});
@@ -329,9 +623,14 @@
 
 		var $delBtn = $row.find('[data-action="delete"]');
 		if (msg.can_delete) {
+			hasAnyAction = true;
 			$delBtn.show().on('click', function() {
 				confirmDelete($row);
 			});
+		}
+
+		if (hasAnyAction) {
+			$row.attr('data-has-actions', '1');
 		}
 
 		return $row;
@@ -368,15 +667,20 @@
 				return;
 			}
 			var $saveBtn = $(this).prop('disabled', true);
+			var tokenObj = latestTokens.edit || {
+				creation_time: msg.edit_creation_time,
+				form_token: msg.edit_token
+			};
 
 			$.ajax({
 				url: cfg.editUrl,
 				method: 'POST',
 				data: {
 					id: msg.id,
+					topic_id: parseInt(msg.topic_id, 10) || 0,
 					message: updatedText,
-					creation_time: msg.creation_time,
-					form_token: msg.edit_token
+					creation_time: tokenObj.creation_time,
+					form_token: tokenObj.form_token
 				}
 			}).done(function(res) {
 				if (res.status === 'ok') {
@@ -395,6 +699,11 @@
 
 	function confirmDelete($row) {
 		var msg = $row.data('msg');
+		var tokenObj = latestTokens.delete || {
+			creation_time: msg.delete_creation_time,
+			form_token: msg.delete_token
+		};
+
 		var $content = $('<div></div>');
 		$('<p></p>').text(cfg.deleteConfirm).appendTo($content);
 
@@ -405,8 +714,15 @@
 		var $alert = phpbb.alert(cfg.confirmTitle, '');
 		$alert.find('.alert_text').empty().append($content);
 
-		$noBtn.on('click', function() {
+		function closeConfirmDialog(callback) {
 			$alert.find('.alert_close').trigger('click');
+			if (typeof callback === 'function') {
+				setTimeout(callback, 220);
+			}
+		}
+
+		$noBtn.on('click', function() {
+			closeConfirmDialog();
 		});
 
 		$yesBtn.on('click', function() {
@@ -416,19 +732,22 @@
 				method: 'POST',
 				data: {
 					id: msg.id,
-					creation_time: msg.creation_time,
-					form_token: msg.delete_token
+					topic_id: parseInt(msg.topic_id, 10) || 0,
+					creation_time: tokenObj.creation_time,
+					form_token: tokenObj.form_token
 				}
 			}).done(function(res) {
-				$alert.find('.alert_close').trigger('click');
+				closeConfirmDialog();
 				if (res.status === 'ok') {
 					$row.fadeOut(180, function() {
 						$(this).remove();
+						syncDayDividers();
 					});
 				}
 			}).fail(function(xhr) {
-				$alert.find('.alert_close').trigger('click');
-				handleAjaxError(xhr);
+				closeConfirmDialog(function() {
+					handleAjaxError(xhr);
+				});
 			});
 		});
 	}
@@ -438,6 +757,9 @@
 		var addedCount = 0;
 
 		$.each(messages, function(_, msg) {
+			if ((parseInt(msg.topic_id, 10) || 0) !== currentTopicId) {
+				return;
+			}
 			if ($('#isaac_sb_msg_' + msg.id).length) {
 				return;
 			}
@@ -460,6 +782,10 @@
 			addedCount++;
 		});
 
+		if (addedCount > 0) {
+			syncDayDividers();
+		}
+
 		return addedCount;
 	}
 
@@ -469,12 +795,20 @@
 	}
 
 	function loadInitialMessages() {
-		$.getJSON(cfg.fetchUrl).done(function(res) {
+		var reqTopicId = currentTopicId;
+		$.getJSON(cfg.fetchUrl, { topic_id: reqTopicId }).done(function(res) {
+			if (reqTopicId !== currentTopicId) {
+				return;
+			}
+			if (res.tokens) {
+				updateLatestTokens(res.tokens);
+			}
 			if (res.user_status) {
 				syncStatusButton(res.user_status, res.status_remaining || 0);
 			}
 			renderOnlineUsers(res.online_users, res.online_count);
-			renderBatch(res.messages || [], 'append');
+			renderTypingIndicator(res.typing_users || new Array());
+			renderBatch(res.messages || new Array(), 'append');
 			scrollToBottom(true);
 		}).always(scheduleNextPoll);
 	}
@@ -486,13 +820,45 @@
 			return;
 		}
 
+		var reqTopicId = currentTopicId;
 		var url = buildIdUrl(cfg.fetchNewUrl, lastMsgId);
-		$.getJSON(url).done(function(res) {
+		$.getJSON(url, { topic_id: reqTopicId }).done(function(res) {
+			if (reqTopicId !== currentTopicId) {
+				return;
+			}
+			if (res.tokens) {
+				updateLatestTokens(res.tokens);
+			}
 			if (res.user_status) {
 				syncStatusButton(res.user_status, res.status_remaining || 0);
 			}
 			renderOnlineUsers(res.online_users, res.online_count);
-			var added = renderBatch(res.messages || [], 'append');
+			renderTypingIndicator(res.typing_users || new Array());
+
+			if (Array.isArray(res.edited_messages) && res.edited_messages.length) {
+				$.each(res.edited_messages, function(_, ed) {
+					var $existing = $('#isaac_sb_msg_' + ed.id);
+					if ($existing.length && !$existing.find('[data-slot="edit-box"]').is(':visible')) {
+						$existing.find('[data-slot="message"]').html(ed.message);
+					}
+				});
+			}
+
+			if (Array.isArray(res.deleted_ids) && res.deleted_ids.length) {
+				var removedAny = false;
+				$.each(res.deleted_ids, function(_, delId) {
+					var $existing = $('#isaac_sb_msg_' + delId);
+					if ($existing.length) {
+						$existing.remove();
+						removedAny = true;
+					}
+				});
+				if (removedAny) {
+					syncDayDividers();
+				}
+			}
+
+			var added = renderBatch(res.messages || new Array(), 'append');
 			if (added > 0) {
 				scrollToBottom(false);
 				playBeep();
@@ -511,65 +877,298 @@
 		isLoadingOld = true;
 		$('#isaac_sb_loader_old').show();
 
+		var reqTopicId = currentTopicId;
 		var $box = $('#isaac_sb_scroll');
-		var prevHeight = $box[0].scrollHeight;
+		var el = $box[0];
+		var prevHeight = el.scrollHeight;
+		var prevTop = el.scrollTop;
 		var url = buildIdUrl(cfg.fetchOldUrl, firstMsgId);
 
-		$.getJSON(url).done(function(res) {
-			var msgs = res.messages || [];
+		$.getJSON(url, { topic_id: reqTopicId }).done(function(res) {
+			if (reqTopicId !== currentTopicId) {
+				return;
+			}
+			var msgs = res.messages || new Array();
 			if (!msgs.length) {
 				hasMoreOld = false;
 				return;
 			}
 			renderBatch(msgs, 'prepend');
-			$box[0].scrollTop = $box[0].scrollHeight - prevHeight;
+			el.scrollTop = prevTop + (el.scrollHeight - prevHeight);
 		}).always(function() {
 			isLoadingOld = false;
 			$('#isaac_sb_loader_old').hide();
 		});
 	}
 
-	function initSidebarResizer() {
-		var $resizer = $('#isaac_sb_resizer');
-		var $sidebar = $('#isaac_sb_sidebar');
-		if (!$resizer.length || !$sidebar.length) {
-			return;
-		}
-
+	function initSidebarResizers() {
 		var minWidth = 120;
 		var maxWidth = 420;
 		var defaultWidth = 200;
 
-		var savedWidth = parseInt(localStorage.getItem('isaac_sb_sidebar_width'), 10);
-		if (savedWidth >= minWidth && savedWidth <= maxWidth) {
-			$sidebar.css('width', savedWidth + 'px');
+		var $resizer = $('#isaac_sb_resizer');
+		var $sidebar = $('#isaac_sb_sidebar');
+		if ($resizer.length && $sidebar.length) {
+			var savedWidth = parseInt(localStorage.getItem('isaac_sb_sidebar_width'), 10);
+			if (savedWidth >= minWidth && savedWidth <= maxWidth) {
+				$sidebar.css('width', savedWidth + 'px');
+			}
+
+			$resizer.on('dblclick', function() {
+				$sidebar.css('width', defaultWidth + 'px');
+				localStorage.setItem('isaac_sb_sidebar_width', String(defaultWidth));
+			});
+
+			$resizer.on('mousedown', function(e) {
+				e.preventDefault();
+				var startX = e.clientX;
+				var startWidth = $sidebar.outerWidth();
+				var isRtl = ($wrapper.css('direction') === 'rtl');
+
+				$wrapper.addClass('is-resizing');
+
+				$(document).on('mousemove.isaacSbResize', function(ev) {
+					var delta = ev.clientX - startX;
+					var newWidth = isRtl ? (startWidth + delta) : (startWidth - delta);
+					newWidth = Math.max(minWidth, Math.min(maxWidth, newWidth));
+					$sidebar.css('width', newWidth + 'px');
+				});
+
+				$(document).on('mouseup.isaacSbResize', function() {
+					$(document).off('.isaacSbResize');
+					$wrapper.removeClass('is-resizing');
+					localStorage.setItem('isaac_sb_sidebar_width', String(Math.round($sidebar.outerWidth())));
+				});
+			});
 		}
 
-		$resizer.on('dblclick', function() {
-			$sidebar.css('width', defaultWidth + 'px');
-			localStorage.setItem('isaac_sb_sidebar_width', String(defaultWidth));
+		var $roomsResizer = $('#isaac_sb_rooms_resizer');
+		var $roomsSidebar = $('#isaac_sb_rooms_sidebar');
+		if ($roomsResizer.length && $roomsSidebar.length) {
+			var savedRoomsWidth = parseInt(localStorage.getItem('isaac_sb_rooms_width'), 10);
+			if (savedRoomsWidth >= minWidth && savedRoomsWidth <= maxWidth) {
+				$roomsSidebar.css('width', savedRoomsWidth + 'px');
+			}
+
+			$roomsResizer.on('dblclick', function() {
+				$roomsSidebar.css('width', defaultWidth + 'px');
+				localStorage.setItem('isaac_sb_rooms_width', String(defaultWidth));
+			});
+
+			$roomsResizer.on('mousedown', function(e) {
+				e.preventDefault();
+				var startX = e.clientX;
+				var startWidth = $roomsSidebar.outerWidth();
+				var isRtl = ($wrapper.css('direction') === 'rtl');
+
+				$wrapper.addClass('is-resizing');
+
+				$(document).on('mousemove.isaacSbRoomsResize', function(ev) {
+					var delta = ev.clientX - startX;
+					var newWidth = isRtl ? (startWidth - delta) : (startWidth + delta);
+					newWidth = Math.max(minWidth, Math.min(maxWidth, newWidth));
+					$roomsSidebar.css('width', newWidth + 'px');
+				});
+
+				$(document).on('mouseup.isaacSbRoomsResize', function() {
+					$(document).off('.isaacSbRoomsResize');
+					$wrapper.removeClass('is-resizing');
+					localStorage.setItem('isaac_sb_rooms_width', String(Math.round($roomsSidebar.outerWidth())));
+				});
+			});
+		}
+	}
+
+	function initProfileCard() {
+		var $card = $('#isaac_sb_profile_card');
+		if (!$card.length || !cfg.profileUrl) {
+			return;
+		}
+
+		$card.appendTo('body');
+
+		var openTimer = null;
+		var closeTimer = null;
+		var activeUserId = 0;
+
+		function positionCard($trigger) {
+			var rect = $trigger[0].getBoundingClientRect();
+			var cardW = $card.outerWidth() || 260;
+			var cardH = $card.outerHeight() || 240;
+			var pad = 8;
+			var isRtl = ($('html').attr('dir') === 'rtl' || $('body').hasClass('rtl'));
+
+			var leftPos = isRtl ? (rect.left - cardW - 6) : (rect.right + 6);
+			if (leftPos + cardW > window.innerWidth - pad) {
+				leftPos = rect.left - cardW - 6;
+			}
+			if (leftPos < pad) {
+				leftPos = Math.max(pad, Math.min(window.innerWidth - cardW - pad, rect.left));
+			}
+
+			var topPos = rect.top;
+			if (topPos + cardH > window.innerHeight - pad) {
+				topPos = Math.max(pad, window.innerHeight - cardH - pad);
+			}
+			if (topPos < pad) {
+				topPos = pad;
+			}
+
+			$card.css({
+				top: topPos + 'px',
+				left: leftPos + 'px'
+			});
+		}
+
+		function renderCardHtml(p) {
+			var $wrap = $('<div class="isaac-sb-pc-inner"></div>');
+
+			var $avatarBox = $('<div class="isaac-sb-pc-avatar"></div>');
+			if (p.avatar) {
+				$avatarBox.html(p.avatar);
+			} else {
+				var fallbackIcon = p.is_bot ? 'fa-android' : 'fa-user';
+				$avatarBox.html('<div class="isaac-sb-pc-avatar-fallback"><i class="icon ' + fallbackIcon + ' fa-fw" aria-hidden="true"></i></div>');
+			}
+			$wrap.append($avatarBox);
+
+			$wrap.append($('<div class="isaac-sb-pc-name"></div>').html(p.user_html));
+
+			if (p.rank_title || p.rank_img) {
+				var $rank = $('<div class="isaac-sb-pc-rank"></div>');
+				if (p.rank_title) {
+					$rank.append($('<span class="isaac-sb-pc-rank-title"></span>').text(p.rank_title));
+				}
+				if (p.rank_img) {
+					$rank.append($('<span class="isaac-sb-pc-rank-img"></span>').html(p.rank_img));
+				}
+				$wrap.append($rank);
+			}
+
+			var $stats = $('<div class="isaac-sb-pc-stats"></div>');
+			$('<div class="isaac-sb-pc-stat"></div>')
+				.append($('<span class="isaac-sb-pc-stat-label"></span>').text(cfg.profilePosts))
+				.append($('<strong class="isaac-sb-pc-stat-val"></strong>').text(p.posts))
+				.appendTo($stats);
+			$('<div class="isaac-sb-pc-stat"></div>')
+				.append($('<span class="isaac-sb-pc-stat-label"></span>').text(cfg.profileJoined))
+				.append($('<strong class="isaac-sb-pc-stat-val"></strong>').text(p.joined))
+				.appendTo($stats);
+			$wrap.append($stats);
+
+			var $actions = $('<div class="isaac-sb-pc-actions"></div>');
+			$('<a></a>')
+				.attr('href', p.profile_url)
+				.addClass('button button-secondary isaac-sb-pc-btn')
+				.html('<i class="icon fa-user fa-fw" aria-hidden="true"></i> <span>' + $('<div></div>').text(cfg.profileView).html() + '</span>')
+				.appendTo($actions);
+
+			if (p.pm_url) {
+				$('<a></a>')
+					.attr('href', p.pm_url)
+					.addClass('button button-secondary isaac-sb-pc-btn')
+					.html('<i class="icon fa-envelope fa-fw" aria-hidden="true"></i> <span>' + $('<div></div>').text(cfg.profilePm).html() + '</span>')
+					.appendTo($actions);
+			}
+			$wrap.append($actions);
+
+			return $wrap;
+		}
+
+		function hideCard() {
+			clearTimeout(openTimer);
+			clearTimeout(closeTimer);
+			activeUserId = 0;
+			$card.hide().attr('aria-hidden', 'true');
+		}
+
+		function showCardForTrigger($trigger) {
+			var uid = parseInt($trigger.attr('data-user-id'), 10) || 0;
+			if (uid <= 1) {
+				return;
+			}
+			activeUserId = uid;
+
+			if (profileCache[uid]) {
+				$card.empty().append(renderCardHtml(profileCache[uid])).show().attr('aria-hidden', 'false');
+				positionCard($trigger);
+				return;
+			}
+
+			$card.html('<div class="isaac-sb-pc-loading"><i class="icon fa-spinner fa-spin fa-fw" aria-hidden="true"></i> ' + $('<div></div>').text(cfg.profileLoading).html() + '</div>')
+				.show()
+				.attr('aria-hidden', 'false');
+			positionCard($trigger);
+
+			var url = buildIdUrl(cfg.profileUrl, uid);
+			$.getJSON(url).done(function(res) {
+				if (res.status === 'ok' && res.profile) {
+					profileCache[uid] = res.profile;
+					if (activeUserId === uid && $card.is(':visible')) {
+						$card.empty().append(renderCardHtml(res.profile));
+						positionCard($trigger);
+					}
+				}
+			}).fail(function() {
+				if (activeUserId === uid) {
+					hideCard();
+				}
+			});
+		}
+
+		$(document).on('mouseenter', '#isaac_sb_wrapper .isaac-sb-profile-trigger', function() {
+			if (isTouchDevice()) {
+				return;
+			}
+			var $trigger = $(this);
+			clearTimeout(closeTimer);
+			clearTimeout(openTimer);
+			openTimer = setTimeout(function() {
+				showCardForTrigger($trigger);
+			}, 260);
+		}).on('mouseleave', '#isaac_sb_wrapper .isaac-sb-profile-trigger', function() {
+			if (isTouchDevice()) {
+				return;
+			}
+			clearTimeout(openTimer);
+			closeTimer = setTimeout(hideCard, 220);
 		});
 
-		$resizer.on('mousedown', function(e) {
+		$card.on('mouseenter', function() {
+			if (!isTouchDevice()) {
+				clearTimeout(closeTimer);
+			}
+		}).on('mouseleave', function() {
+			if (!isTouchDevice()) {
+				closeTimer = setTimeout(hideCard, 220);
+			}
+		});
+
+		$(document).on('click', '#isaac_sb_wrapper .isaac-sb-profile-trigger', function(e) {
+			if (!isTouchDevice()) {
+				return;
+			}
 			e.preventDefault();
-			var startX = e.clientX;
-			var startWidth = $sidebar.outerWidth();
-			var isRtl = ($wrapper.css('direction') === 'rtl');
+			e.stopPropagation();
+			var $trigger = $(this);
+			var uid = parseInt($trigger.attr('data-user-id'), 10) || 0;
+			if ($card.is(':visible') && activeUserId === uid) {
+				hideCard();
+			} else {
+				showCardForTrigger($trigger);
+			}
+		});
 
-			$wrapper.addClass('is-resizing');
+		$(document).on('click.isaacSbProfile', function(e) {
+			if (!$(e.target).closest('#isaac_sb_profile_card, #isaac_sb_wrapper .isaac-sb-profile-trigger').length) {
+				hideCard();
+			}
+		});
 
-			$(document).on('mousemove.isaacSbResize', function(ev) {
-				var delta = ev.clientX - startX;
-				var newWidth = isRtl ? (startWidth + delta) : (startWidth - delta);
-				newWidth = Math.max(minWidth, Math.min(maxWidth, newWidth));
-				$sidebar.css('width', newWidth + 'px');
-			});
-
-			$(document).on('mouseup.isaacSbResize', function() {
-				$(document).off('.isaacSbResize');
-				$wrapper.removeClass('is-resizing');
-				localStorage.setItem('isaac_sb_sidebar_width', String(Math.round($sidebar.outerWidth())));
-			});
+		$(window).on('resize.isaacSbProfile scroll.isaacSbProfile', function() {
+			if ($card.is(':visible')) {
+				hideCard();
+			}
 		});
 	}
 
@@ -585,24 +1184,58 @@
 
 		function positionStatusMenu() {
 			var rect = $btn[0].getBoundingClientRect();
-			var menuWidth = $menu.outerWidth() || 245;
-			var leftPos = rect.right - menuWidth;
-			if (leftPos < 8) {
-				leftPos = rect.left;
+			var wrapRect = $wrapper[0].getBoundingClientRect();
+			var menuWidth = $menu.outerWidth() || 145;
+			var menuHeight = $menu.outerHeight() || 210;
+
+			var minLeft = Math.max(4, wrapRect.left + 4);
+			var maxLeft = Math.min(window.innerWidth - menuWidth - 4, wrapRect.right - menuWidth - 4);
+			var leftPos = rect.left;
+			if (leftPos > maxLeft) {
+				leftPos = Math.max(minLeft, maxLeft);
 			}
+			if (leftPos < minLeft) {
+				leftPos = minLeft;
+			}
+
+			var minTop = Math.max(4, wrapRect.top + 4);
+			var maxTop = Math.min(window.innerHeight - menuHeight - 4, wrapRect.bottom - menuHeight - 4);
+			var topPos = rect.top - menuHeight - 4;
+			if (topPos < minTop) {
+				topPos = Math.min(maxTop, rect.bottom + 4);
+			}
+			if (topPos < minTop) {
+				topPos = minTop;
+			}
+
 			$menu.css({
-				top: (rect.bottom + 4) + 'px',
+				top: topPos + 'px',
 				left: leftPos + 'px'
 			});
 
 			var isRtl = ($('html').attr('dir') === 'rtl' || $('body').hasClass('rtl'));
+			var subWidth = 115;
+			var subHeight = 195;
+
 			$menu.find('.isaac-sb-status-submenu').each(function() {
 				var $sub = $(this);
-				$sub.removeClass('open-opposite');
-				if (!isRtl && leftPos < 170) {
-					$sub.addClass('open-opposite');
-				} else if (isRtl && (leftPos + menuWidth + 170) > window.innerWidth) {
-					$sub.addClass('open-opposite');
+				var $item = $sub.closest('.isaac-sb-status-item');
+				var itemRect = $item[0].getBoundingClientRect();
+
+				$sub.removeClass('open-opposite open-upwards');
+
+				if (isRtl) {
+					if ((leftPos + menuWidth + subWidth) > (wrapRect.right - 4)) {
+						$sub.addClass('open-opposite');
+					}
+				} else {
+					if ((leftPos - subWidth) < (wrapRect.left + 4)) {
+						$sub.addClass('open-opposite');
+					}
+				}
+
+				if ((itemRect.top + subHeight) > (wrapRect.bottom - 4)) {
+					$sub.addClass('open-upwards');
 				}
 			});
 		}
@@ -620,6 +1253,7 @@
 			} else {
 				positionStatusMenu();
 				$menu.css('display', 'flex');
+				positionStatusMenu();
 				$btn.attr('aria-expanded', 'true');
 			}
 		});
@@ -640,17 +1274,30 @@
 			closeMenu();
 			syncStatusButton(newStatus, duration);
 
+			var tokenObj = latestTokens.status || {
+				creation_time: cfg.statusTime,
+				form_token: cfg.statusToken
+			};
+
 			$.ajax({
 				url: cfg.statusUrl,
 				method: 'POST',
 				data: {
 					status: newStatus,
 					duration: duration,
-					creation_time: cfg.statusTime,
-					form_token: cfg.statusToken
+					creation_time: tokenObj.creation_time,
+					form_token: tokenObj.form_token
 				}
 			}).done(function(res) {
 				if (res.status === 'ok') {
+					if (res.status_time && res.status_token) {
+						updateLatestTokens({
+							status: {
+								creation_time: res.status_time,
+								form_token: res.status_token
+							}
+						});
+					}
 					syncStatusButton(res.user_status, res.status_remaining || 0);
 					renderOnlineUsers(res.online_users, res.online_count);
 				}
@@ -670,28 +1317,221 @@
 		});
 	}
 
-	$(document).ready(function() {
-		if (localStorage.getItem('isaac_sb_hide_sidebar') === '1') {
-			$wrapper.addClass('is-sidebar-hidden');
+	function initFullscreenButton() {
+		var $btn = $('#isaac_sb_fullscreen_btn');
+		if (!$btn.length) {
+			return;
 		}
 
+		var isStandalone = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches)
+			|| window.navigator.standalone === true;
+
+		function isFullscreenActive() {
+			return Boolean(
+				isStandalone
+				|| document.fullscreenElement
+				|| document.webkitFullscreenElement
+				|| document.mozFullScreenElement
+				|| document.msFullscreenElement
+			);
+		}
+
+		function syncFullscreenBtn() {
+			var $icon = $btn.find('.icon');
+			if (isFullscreenActive()) {
+				$icon.removeClass('fa-arrows-alt').addClass('fa-compress');
+				$btn.attr('title', isStandalone ? cfg.fsActive : cfg.fsExit)
+					.addClass('is-fullscreen-active');
+			} else {
+				$icon.removeClass('fa-compress').addClass('fa-arrows-alt');
+				$btn.attr('title', cfg.fsEnter)
+					.removeClass('is-fullscreen-active');
+			}
+		}
+
+		function showIosGuide() {
+			if (!cfg.iosFsBody) {
+				return;
+			}
+			var $alert = phpbb.alert(cfg.iosFsTitle, '');
+			$alert.find('.alert_text').html('<div class="isaac-sb-ios-guide">' + cfg.iosFsBody + '</div>');
+		}
+
+		syncFullscreenBtn();
+
+		$btn.on('click', function() {
+			if (isStandalone) {
+				return;
+			}
+
+			var docEl = document.documentElement;
+			var requestFull = docEl.requestFullscreen
+				|| docEl.webkitRequestFullscreen
+				|| docEl.mozRequestFullScreen
+				|| docEl.msRequestFullscreen;
+			var exitFull = document.exitFullscreen
+				|| document.webkitExitFullscreen
+				|| document.mozCancelFullScreen
+				|| document.msExitFullscreen;
+
+			if (!isFullscreenActive()) {
+				if (requestFull) {
+					try {
+						var promise = requestFull.call(docEl);
+						if (promise && typeof promise.catch === 'function') {
+							promise.catch(showIosGuide);
+						}
+					} catch (e) {
+						showIosGuide();
+					}
+				} else {
+					showIosGuide();
+				}
+			} else if (exitFull) {
+				try {
+					exitFull.call(document);
+				} catch (e) {}
+			}
+		});
+
+		$(document).on('fullscreenchange webkitfullscreenchange mozfullscreenchange MSFullscreenChange', syncFullscreenBtn);
+	}
+
+	$(document).ready(function() {
+		if (!isMobileViewport()) {
+			if (localStorage.getItem('isaac_sb_hide_sidebar') === '1') {
+				$wrapper.addClass('is-sidebar-hidden');
+			}
+			if (localStorage.getItem('isaac_sb_hide_rooms') === '1') {
+				$wrapper.addClass('is-rooms-hidden');
+			}
+		}
+
+		initFullscreenButton();
 		initStatusMenu();
-		initSidebarResizer();
+		initProfileCard();
+		initSidebarResizers();
 		syncSoundButton();
 		updateCharCounter();
 		loadInitialMessages();
 
+		$('#isaac_sb_forum_select').on('change', function() {
+			var forumId = parseInt($(this).val(), 10) || 0;
+			if (forumId <= 0) {
+				renderForumTopics(new Array());
+				if (currentTopicId !== 0) {
+					switchRoom(0, cfg.lobbyLabel);
+				}
+				return;
+			}
+
+			var url = buildIdUrl(cfg.fetchTopicsUrl, forumId);
+			$.getJSON(url).done(function(res) {
+				renderForumTopics(res.topics || new Array());
+			}).fail(handleAjaxError);
+		});
+
+		$(document).on('click', '#isaac_sb_rooms_list .isaac-sb-room-item', function(e) {
+			if ($(e.target).closest('a').length) {
+				return;
+			}
+			var $item = $(this);
+			var topicId = parseInt($item.attr('data-topic-id'), 10) || 0;
+			var roomTitle = $item.attr('data-room-title') || cfg.lobbyLabel;
+			switchRoom(topicId, roomTitle);
+		});
+
+		$('#isaac_sb_toggle_rooms_btn').on('click', function() {
+			if (isMobileViewport()) {
+				$wrapper.removeClass('is-rooms-hidden is-mobile-online-open');
+				$wrapper.toggleClass('is-mobile-rooms-open');
+				if (!$wrapper.hasClass('is-mobile-rooms-open')) {
+					scrollToBottom(true);
+				}
+			} else {
+				$wrapper.removeClass('is-mobile-rooms-open');
+				$wrapper.toggleClass('is-rooms-hidden');
+				localStorage.setItem('isaac_sb_hide_rooms', $wrapper.hasClass('is-rooms-hidden') ? '1' : '0');
+			}
+		});
+
 		$('#isaac_sb_toggle_online_btn').on('click', function() {
-			$wrapper.toggleClass('is-sidebar-hidden');
-			localStorage.setItem('isaac_sb_hide_sidebar', $wrapper.hasClass('is-sidebar-hidden') ? '1' : '0');
+			if (isMobileViewport()) {
+				$wrapper.removeClass('is-sidebar-hidden is-mobile-rooms-open');
+				$wrapper.toggleClass('is-mobile-online-open');
+				if (!$wrapper.hasClass('is-mobile-online-open')) {
+					scrollToBottom(true);
+				}
+			} else {
+				$wrapper.removeClass('is-mobile-online-open');
+				$wrapper.toggleClass('is-sidebar-hidden');
+				localStorage.setItem('isaac_sb_hide_sidebar', $wrapper.hasClass('is-sidebar-hidden') ? '1' : '0');
+			}
 		});
 
-		$('#isaac_sb_popup_btn').on('click', function(e) {
-			e.preventDefault();
-			window.open(this.href, 'isaac_sb_popup', 'width=850,height=600,resizable=yes,scrollbars=yes');
+		$(document).on('click', '#isaac_sb_list .isaac-sb-row', function(e) {
+			if (!isTouchDevice()) {
+				return;
+			}
+			if ($(e.target).closest('a, button, input, .isaac-sb-inline-edit, .isaac-sb-profile-trigger').length) {
+				return;
+			}
+			var $row = $(this);
+			if (!$row.attr('data-has-actions')) {
+				$('#isaac_sb_list .isaac-sb-row.is-actions-open').removeClass('is-actions-open');
+				return;
+			}
+			var wasOpen = $row.hasClass('is-actions-open');
+			$('#isaac_sb_list .isaac-sb-row.is-actions-open').removeClass('is-actions-open');
+			if (!wasOpen) {
+				$row.addClass('is-actions-open');
+			}
 		});
 
-		$('#isaac_sb_input').on('input keyup', updateCharCounter);
+		$(document).on('click', '#isaac_sb_online_list .isaac-sb-online-item', function(e) {
+			if (!isTouchDevice()) {
+				return;
+			}
+			if ($(e.target).closest('a, button, .isaac-sb-profile-trigger').length) {
+				return;
+			}
+			var $item = $(this);
+			if (!$item.attr('data-has-mention')) {
+				$('#isaac_sb_online_list .isaac-sb-online-item.is-mention-open').removeClass('is-mention-open');
+				return;
+			}
+			var wasOpen = $item.hasClass('is-mention-open');
+			$('#isaac_sb_online_list .isaac-sb-online-item.is-mention-open').removeClass('is-mention-open');
+			if (!wasOpen) {
+				$item.addClass('is-mention-open');
+			}
+		});
+
+		$(document).on('click', function(e) {
+			if (!$(e.target).closest('#isaac_sb_list .isaac-sb-row').length) {
+				$('#isaac_sb_list .isaac-sb-row.is-actions-open').removeClass('is-actions-open');
+			}
+			if (!$(e.target).closest('#isaac_sb_online_list .isaac-sb-online-item').length) {
+				$('#isaac_sb_online_list .isaac-sb-online-item.is-mention-open').removeClass('is-mention-open');
+			}
+		});
+
+		$('#isaac_sb_input').on('input keyup', function() {
+			updateCharCounter();
+			var val = $.trim($(this).val());
+			clearTimeout(typingStopTimer);
+			if (val.length > 0) {
+				sendTypingSignal(true);
+				typingStopTimer = setTimeout(function() {
+					sendTypingSignal(false);
+				}, 4000);
+			} else {
+				sendTypingSignal(false);
+			}
+		}).on('blur', function() {
+			clearTimeout(typingStopTimer);
+			sendTypingSignal(false);
+		});
 
 		$('#isaac_sb_sound_btn').on('click', function() {
 			soundEnabled = !soundEnabled;
@@ -741,6 +1581,13 @@
 				return;
 			}
 
+			clearTimeout(typingStopTimer);
+			lastTypingSentAt = 0;
+
+			if (isMobileViewport()) {
+				$wrapper.removeClass('is-mobile-online-open is-mobile-rooms-open');
+			}
+
 			var $btn = $('#isaac_sb_submit').prop('disabled', true);
 			clearTimeout(pollTimer);
 
@@ -764,6 +1611,18 @@
 		});
 	});
 })(jQuery);
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 

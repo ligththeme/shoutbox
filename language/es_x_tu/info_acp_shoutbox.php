@@ -19,9 +19,11 @@ if (empty($lang) || !is_array($lang))
 }
 
 $lang = array_merge($lang, [
-	'ACP_ISAAC_SB_TITLE'       => 'Shoutbox',
-	'ACP_ISAAC_SB_SETTINGS'    => 'Configuración del Shoutbox',
-	'LOG_ISAAC_SB_SETTINGS_UPDATED'    => '<strong>Configuración del Shoutbox actualizada</strong>',
-	'LOG_ISAAC_SB_PURGED'      => '<strong>Todos los mensajes del Shoutbox eliminados</strong><br />» %d mensajes eliminados',
-	'LOG_ISAAC_SB_PRUNED'      => '<strong>Mensajes antiguos del Shoutbox purgados automáticamente</strong><br />» %d mensajes eliminados',
+	'ACP_ISAAC_SB_TITLE'            => 'Shoutbox',
+	'ACP_ISAAC_SB_SETTINGS'         => 'Configuración del Shoutbox',
+
+	'LOG_ISAAC_SB_PRUNED'           => '<strong>Mensajes antiguos del shoutbox eliminados</strong><br />» Se eliminaron %d mensajes antiguos',
+	'LOG_ISAAC_SB_PURGED'           => '<strong>Todos los mensajes del shoutbox vaciados</strong><br />» Se eliminaron %d mensajes',
+	'LOG_ISAAC_SB_SETTINGS_UPDATED' => '<strong>Configuración del Shoutbox actualizada</strong>',
 ]);
+

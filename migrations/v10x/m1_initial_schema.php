@@ -14,7 +14,8 @@ class m1_initial_schema extends \phpbb\db\migration\migration
 {
 	public function effectively_installed()
 	{
-		return $this->db_tools->sql_table_exists($this->table_prefix . 'isaac_shoutbox_messages');
+		return $this->db_tools->sql_table_exists($this->table_prefix . 'isaac_shoutbox_messages')
+			&& $this->db_tools->sql_column_exists($this->table_prefix . 'users', 'user_isaac_sb_dateformat');
 	}
 
 	public static function depends_on()
@@ -31,15 +32,15 @@ class m1_initial_schema extends \phpbb\db\migration\migration
 						'msg_id'          => ['UINT', null, 'auto_increment'],
 						'user_id'         => ['UINT', 0],
 						'created_at'      => ['TIMESTAMP', 0],
-						'message_text'    => ['TEXT_UNI', ''],
+						'message_text'    => ['MTEXT_UNI', ''],
 						'bbcode_uid'      => ['VCHAR:8', ''],
 						'bbcode_bitfield' => ['VCHAR:255', ''],
-						'bbcode_options'  => ['UINT', 7],
+						'bbcode_options'  => ['UINT:11', 7],
 					],
 					'PRIMARY_KEY' => 'msg_id',
-					'KEYS' => [
-						'user_id'    => ['INDEX', 'user_id'],
+					'KEYS'        => [
 						'created_at' => ['INDEX', 'created_at'],
+						'user_id'    => ['INDEX', 'user_id'],
 					],
 				],
 			],
@@ -54,13 +55,13 @@ class m1_initial_schema extends \phpbb\db\migration\migration
 	public function revert_schema()
 	{
 		return [
-			'drop_tables' => [
-				$this->table_prefix . 'isaac_shoutbox_messages',
-			],
 			'drop_columns' => [
 				$this->table_prefix . 'users' => [
 					'user_isaac_sb_dateformat',
 				],
+			],
+			'drop_tables' => [
+				$this->table_prefix . 'isaac_shoutbox_messages',
 			],
 		];
 	}

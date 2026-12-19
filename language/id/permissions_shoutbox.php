@@ -15,16 +15,17 @@ if (!defined('IN_PHPBB'))
 
 if (empty($lang) || !is_array($lang))
 {
-	$lang = [];
+	$lang = array();
 }
 
-$lang = array_merge($lang, [
-	'ACL_U_ISAAC_SB_VIEW'   => 'Dapat melihat Shoutbox',
-	'ACL_U_ISAAC_SB_POST'   => 'Dapat mengirim pesan di Shoutbox',
-	'ACL_U_ISAAC_SB_QUOTE'  => 'Dapat menyebut pengguna di Shoutbox',
-	'ACL_U_ISAAC_SB_BBCODE' => 'Dapat menggunakan BBCode di Shoutbox',
-	'ACL_U_ISAAC_SB_EDIT'   => 'Dapat menyunting pesannya sendiri di Shoutbox',
-	'ACL_U_ISAAC_SB_DELETE' => 'Dapat menghapus pesannya sendiri di Shoutbox',
-	'ACL_M_ISAAC_SB_EDIT'   => 'Dapat menyunting pesan apa pun di Shoutbox',
-	'ACL_M_ISAAC_SB_DELETE' => 'Dapat menghapus pesan apa pun di Shoutbox',
-]);
+$lang = array_merge($lang, array(
+	'ACL_U_ISAAC_SB_VIEW'   => 'Dapat melihat shoutbox',
+	'ACL_U_ISAAC_SB_POST'   => 'Dapat mengirim pesan di shoutbox',
+	'ACL_U_ISAAC_SB_QUOTE'  => 'Dapat menggunakan tombol sebut cepat di shoutbox',
+	'ACL_U_ISAAC_SB_BBCODE' => 'Dapat menggunakan BBCode di shoutbox',
+	'ACL_U_ISAAC_SB_EDIT'   => 'Dapat mengedit pesan sendiri di shoutbox',
+	'ACL_U_ISAAC_SB_DELETE' => 'Dapat menghapus pesan sendiri di shoutbox',
+	'ACL_M_ISAAC_SB_EDIT'   => 'Dapat mengedit pesan apa pun di shoutbox',
+	'ACL_M_ISAAC_SB_DELETE' => 'Dapat menghapus pesan apa pun di shoutbox',
+));
+

@@ -19,9 +19,10 @@ if (empty($lang) || !is_array($lang))
 }
 
 $lang = array_merge($lang, [
-	'ACP_ISAAC_SB_TITLE'       => 'Мини-чат (Shoutbox)',
-	'ACP_ISAAC_SB_SETTINGS'    => 'Настройки мини-чата',
-	'LOG_ISAAC_SB_SETTINGS_UPDATED'    => '<strong>Настройки мини-чата обновлены</strong>',
-	'LOG_ISAAC_SB_PURGED'      => '<strong>Все сообщения мини-чата удалены</strong><br />» Удалено сообщений: %d',
-	'LOG_ISAAC_SB_PRUNED'      => '<strong>Старые сообщения мини-чата автоматически очищены</strong><br />» Удалено сообщений: %d',
+	'ACP_ISAAC_SB_TITLE'            => 'Мини-чат',
+	'ACP_ISAAC_SB_SETTINGS'         => 'Настройки мини-чата',
+
+	'LOG_ISAAC_SB_PRUNED'           => '<strong>Очистка устаревших сообщений мини-чата</strong><br />» Удалено старых сообщений: %d',
+	'LOG_ISAAC_SB_PURGED'           => '<strong>Полная очистка сообщений мини-чата</strong><br />» Удалено сообщений: %d',
+	'LOG_ISAAC_SB_SETTINGS_UPDATED' => '<strong>Обновлены настройки мини-чата</strong>',
 ]);

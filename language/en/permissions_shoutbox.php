@@ -15,16 +15,16 @@ if (!defined('IN_PHPBB'))
 
 if (empty($lang) || !is_array($lang))
 {
-	$lang = [];
+	$lang = array();
 }
 
-$lang = array_merge($lang, [
+$lang = array_merge($lang, array(
 	'ACL_U_ISAAC_SB_VIEW'   => 'Can view shoutbox',
 	'ACL_U_ISAAC_SB_POST'   => 'Can post messages in shoutbox',
-	'ACL_U_ISAAC_SB_QUOTE'  => 'Can mention users in shoutbox',
+	'ACL_U_ISAAC_SB_QUOTE'  => 'Can use quick-mention buttons in shoutbox',
 	'ACL_U_ISAAC_SB_BBCODE' => 'Can use BBCode in shoutbox',
-	'ACL_U_ISAAC_SB_EDIT'   => 'Can edit own shoutbox messages',
-	'ACL_U_ISAAC_SB_DELETE' => 'Can delete own shoutbox messages',
-	'ACL_M_ISAAC_SB_EDIT'   => 'Can edit any shoutbox message',
-	'ACL_M_ISAAC_SB_DELETE' => 'Can delete any shoutbox message',
-]);
+	'ACL_U_ISAAC_SB_EDIT'   => 'Can edit own messages in shoutbox',
+	'ACL_U_ISAAC_SB_DELETE' => 'Can delete own messages in shoutbox',
+	'ACL_M_ISAAC_SB_EDIT'   => 'Can edit any message in shoutbox',
+	'ACL_M_ISAAC_SB_DELETE' => 'Can delete any message in shoutbox',
+));

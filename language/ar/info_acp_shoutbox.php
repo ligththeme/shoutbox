@@ -19,9 +19,10 @@ if (empty($lang) || !is_array($lang))
 }
 
 $lang = array_merge($lang, [
-	'ACP_ISAAC_SB_TITLE'       => 'صندوق الدردشة (Shoutbox)',
-	'ACP_ISAAC_SB_SETTINGS'    => 'إعدادات صندوق الدردشة',
-	'LOG_ISAAC_SB_SETTINGS_UPDATED'    => '<strong>تم تحديث إعدادات صندوق الدردشة</strong>',
-	'LOG_ISAAC_SB_PURGED'      => '<strong>تم حذف جميع رسائل صندوق الدردشة</strong><br />» تم حذف %d رسالة',
-	'LOG_ISAAC_SB_PRUNED'      => '<strong>تم تنظيف رسائل صندوق الدردشة القديمة تلقائياً</strong><br />» تم حذف %d رسالة',
+	'ACP_ISAAC_SB_TITLE'            => 'صندوق الدردشة',
+	'ACP_ISAAC_SB_SETTINGS'         => 'إعدادات صندوق الدردشة',
+
+	'LOG_ISAAC_SB_PRUNED'           => '<strong>تم تنظيف رسائل صندوق الدردشة القديمة</strong><br />» تم حذف %d رسالة قديمة',
+	'LOG_ISAAC_SB_PURGED'           => '<strong>تم مسح جميع رسائل صندوق الدردشة</strong><br />» تم حذف %d رسالة',
+	'LOG_ISAAC_SB_SETTINGS_UPDATED' => '<strong>تم تحديث إعدادات صندوق الدردشة</strong>',
 ]);

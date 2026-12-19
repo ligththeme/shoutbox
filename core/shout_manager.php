@@ -11,6 +11,7 @@
 namespace isaac\shoutbox\core;
 
 use phpbb\auth\auth;
+use phpbb\cache\driver\driver_interface as cache_interface;
 use phpbb\config\config;
 use phpbb\db\driver\driver_interface;
 use phpbb\language\language;
@@ -20,6 +21,9 @@ class shout_manager
 {
 	/** @var auth */
 	protected $auth;
+
+	/** @var cache_interface */
+	protected $cache;
 
 	/** @var config */
 	protected $config;
@@ -38,6 +42,7 @@ class shout_manager
 
 	public function __construct(
 		auth $auth,
+		cache_interface $cache,
 		config $config,
 		driver_interface $db,
 		language $language,
@@ -46,6 +51,7 @@ class shout_manager
 	)
 	{
 		$this->auth = $auth;
+		$this->cache = $cache;
 		$this->config = $config;
 		$this->db = $db;
 		$this->language = $language;
@@ -61,7 +67,7 @@ class shout_manager
 		}
 
 		return ((int) $row['user_id'] === (int) $this->user->data['user_id'])
-			&& (int) $this->user->data['user_id'] !== ANONYMOUS
+			&& (int) $row['user_id'] !== ANONYMOUS
 			&& $this->auth->acl_get('u_isaac_sb_edit');
 	}
 
@@ -73,8 +79,46 @@ class shout_manager
 		}
 
 		return ((int) $row['user_id'] === (int) $this->user->data['user_id'])
-			&& (int) $this->user->data['user_id'] !== ANONYMOUS
+			&& (int) $row['user_id'] !== ANONYMOUS
 			&& $this->auth->acl_get('u_isaac_sb_delete');
+	}
+
+	public function can_edit_post(array $row)
+	{
+		$forum_id = (int) $row['forum_id'];
+		$uid = (int) $this->user->data['user_id'];
+		$is_locked = ((int) ($row['topic_status'] ?? 0) === ITEM_LOCKED) || ((int) ($row['forum_status'] ?? 0) === ITEM_LOCKED);
+
+		if ($this->auth->acl_get('m_edit', $forum_id))
+		{
+			return true;
+		}
+
+		if ($uid === ANONYMOUS || (int) $row['poster_id'] !== $uid || $is_locked || !empty($row['post_edit_locked']))
+		{
+			return false;
+		}
+
+		return (bool) $this->auth->acl_get('f_edit', $forum_id);
+	}
+
+	public function can_delete_post(array $row)
+	{
+		$forum_id = (int) $row['forum_id'];
+		$uid = (int) $this->user->data['user_id'];
+		$is_locked = ((int) ($row['topic_status'] ?? 0) === ITEM_LOCKED) || ((int) ($row['forum_status'] ?? 0) === ITEM_LOCKED);
+
+		if ($this->auth->acl_get('m_delete', $forum_id))
+		{
+			return true;
+		}
+
+		if ($uid === ANONYMOUS || (int) $row['poster_id'] !== $uid || $is_locked || !empty($row['post_edit_locked']))
+		{
+			return false;
+		}
+
+		return (bool) $this->auth->acl_get('f_delete', $forum_id);
 	}
 
 	public function get_message($msg_id)
@@ -89,28 +133,40 @@ class shout_manager
 		return $row ?: null;
 	}
 
+	public function build_ajax_token($form_name)
+	{
+		$now = time();
+		$token_sid = ($this->user->data['user_id'] == ANONYMOUS && !empty($this->config['form_token_sid_guests'])) ? $this->user->session_id : '';
+		$token = sha1($now . $this->user->data['user_form_salt'] . $form_name . $token_sid);
+
+		return array(
+			'creation_time' => $now,
+			'form_token'    => $token,
+		);
+	}
+
 	public function format_messages(array $rows)
 	{
 		if (empty($rows))
 		{
-			return [];
+			return array();
 		}
 
 		$date_format = !empty($this->user->data['user_isaac_sb_dateformat'])
 			? (string) $this->user->data['user_isaac_sb_dateformat']
 			: (string) ($this->config['isaac_sb_dateformat'] ?? '|M d Y| H:i');
 
-		$now = time();
-		$edit_token = sha1($now . $this->user->data['user_form_salt'] . 'isaac_sb_edit');
-		$delete_token = sha1($now . $this->user->data['user_form_salt'] . 'isaac_sb_delete');
+		$edit_key = $this->build_ajax_token('isaac_sb_edit');
+		$delete_key = $this->build_ajax_token('isaac_sb_delete');
 
-		$prepared = [];
-		$mention_candidates = [];
+		$prepared = array();
+		$mention_candidates = array();
 
 		foreach ($rows as $row)
 		{
 			$raw_text = $row['message_text'];
 			decode_message($raw_text, $row['bbcode_uid']);
+			$raw_text = htmlspecialchars_decode($raw_text, ENT_COMPAT);
 
 			$html = generate_text_for_display(
 				$row['message_text'],
@@ -122,42 +178,140 @@ class shout_manager
 
 			$this->collect_mention_candidates($html, $mention_candidates);
 
-			$prepared[] = [
+			$prepared[] = array(
 				'row'  => $row,
 				'raw'  => $raw_text,
 				'html' => $html,
-			];
+			);
 		}
 
 		$resolved_users = $this->resolve_mentioned_users($mention_candidates);
-		$output = [];
+		$output = array();
 
 		foreach ($prepared as $item)
 		{
 			$row = $item['row'];
 			$html = $this->apply_mentions($item['html'], $resolved_users);
 
-			$avatar = phpbb_get_user_avatar([
+			$avatar = phpbb_get_user_avatar(array(
 				'avatar'        => $row['user_avatar'],
 				'avatar_type'   => $row['user_avatar_type'],
 				'avatar_width'  => $row['user_avatar_width'],
 				'avatar_height' => $row['user_avatar_height'],
-			]);
+			));
 
-			$output[] = [
-				'id'            => (int) $row['msg_id'],
-				'user_html'     => get_username_string('full', $row['user_id'], $row['username'], $row['user_colour']),
-				'username'      => $row['username'],
-				'avatar'        => $avatar,
-				'message'       => $html,
-				'raw'           => $item['raw'],
-				'date'          => $this->user->format_date($row['created_at'], $date_format),
-				'can_edit'      => $this->can_edit($row),
-				'can_delete'    => $this->can_delete($row),
-				'edit_token'    => $edit_token,
-				'delete_token'  => $delete_token,
-				'creation_time' => $now,
-			];
+			$created_at = (int) $row['created_at'];
+			$user_id = (int) $row['user_id'];
+
+			$output[] = array(
+				'id'                   => (int) $row['msg_id'],
+				'user_id'              => $user_id,
+				'topic_id'             => (int) ($row['topic_id'] ?? 0),
+				'user_html'            => get_username_string('full', $user_id, $row['username'], $row['user_colour']),
+				'username'             => ($user_id !== ANONYMOUS) ? htmlspecialchars_decode((string) $row['username'], ENT_COMPAT) : '',
+				'avatar'               => $avatar,
+				'message'              => $html,
+				'raw'                  => $item['raw'],
+				'date'                 => $this->user->format_date($created_at, $date_format, true),
+				'day_key'              => $this->user->format_date($created_at, 'Y-m-d', true),
+				'day_label'            => $this->user->format_date($created_at, '|F j, Y|'),
+				'can_edit'             => $this->can_edit($row),
+				'can_delete'           => $this->can_delete($row),
+				'edit_token'           => $edit_key['form_token'],
+				'edit_creation_time'   => $edit_key['creation_time'],
+				'delete_token'         => $delete_key['form_token'],
+				'delete_creation_time' => $delete_key['creation_time'],
+			);
+		}
+
+		return $output;
+	}
+
+	public function format_topic_posts(array $rows)
+	{
+		if (empty($rows))
+		{
+			return array();
+		}
+
+		$date_format = !empty($this->user->data['user_isaac_sb_dateformat'])
+			? (string) $this->user->data['user_isaac_sb_dateformat']
+			: (string) ($this->config['isaac_sb_dateformat'] ?? '|M d Y| H:i');
+
+		$edit_key = $this->build_ajax_token('isaac_sb_edit');
+		$delete_key = $this->build_ajax_token('isaac_sb_delete');
+
+		$prepared = array();
+		$mention_candidates = array();
+
+		foreach ($rows as $row)
+		{
+			$raw_text = (string) $row['post_text'];
+			decode_message($raw_text, (string) $row['bbcode_uid']);
+			$raw_text = htmlspecialchars_decode($raw_text, ENT_COMPAT);
+
+			$flags = (($row['enable_bbcode']) ? OPTION_FLAG_BBCODE : 0)
+				+ (($row['enable_smilies']) ? OPTION_FLAG_SMILIES : 0)
+				+ (($row['enable_magic_url']) ? OPTION_FLAG_LINKS : 0);
+
+			$html = generate_text_for_display(
+				(string) $row['post_text'],
+				(string) $row['bbcode_uid'],
+				(string) $row['bbcode_bitfield'],
+				$flags,
+				true
+			);
+
+			$this->collect_mention_candidates($html, $mention_candidates);
+
+			$prepared[] = array(
+				'row'  => $row,
+				'raw'  => $raw_text,
+				'html' => $html,
+			);
+		}
+
+		$resolved_users = $this->resolve_mentioned_users($mention_candidates);
+		$output = array();
+
+		foreach ($prepared as $item)
+		{
+			$row = $item['row'];
+			$html = $this->apply_mentions($item['html'], $resolved_users);
+
+			$poster_id = (int) $row['poster_id'];
+			$username = ($poster_id === ANONYMOUS && !empty($row['post_username']))
+				? (string) $row['post_username']
+				: (string) $row['username'];
+
+			$avatar = phpbb_get_user_avatar(array(
+				'avatar'        => $row['user_avatar'],
+				'avatar_type'   => $row['user_avatar_type'],
+				'avatar_width'  => $row['user_avatar_width'],
+				'avatar_height' => $row['user_avatar_height'],
+			));
+
+			$created_at = (int) $row['post_time'];
+
+			$output[] = array(
+				'id'                   => (int) $row['post_id'],
+				'user_id'              => $poster_id,
+				'topic_id'             => (int) $row['topic_id'],
+				'user_html'            => get_username_string('full', $poster_id, $username, (string) $row['user_colour'], $username),
+				'username'             => ($poster_id !== ANONYMOUS) ? htmlspecialchars_decode($username, ENT_COMPAT) : '',
+				'avatar'               => $avatar,
+				'message'              => $html,
+				'raw'                  => $item['raw'],
+				'date'                 => $this->user->format_date($created_at, $date_format, true),
+				'day_key'              => $this->user->format_date($created_at, 'Y-m-d', true),
+				'day_label'            => $this->user->format_date($created_at, '|F j, Y|'),
+				'can_edit'             => $this->can_edit_post($row),
+				'can_delete'           => $this->can_delete_post($row),
+				'edit_token'           => $edit_key['form_token'],
+				'edit_creation_time'   => $edit_key['creation_time'],
+				'delete_token'         => $delete_key['form_token'],
+				'delete_creation_time' => $delete_key['creation_time'],
+			);
 		}
 
 		return $output;
@@ -166,7 +320,7 @@ class shout_manager
 	public function render_single_message($text, $uid, $bitfield, $options)
 	{
 		$html = generate_text_for_display($text, $uid, $bitfield, $options, true);
-		$candidates = [];
+		$candidates = array();
 		$this->collect_mention_candidates($html, $candidates);
 		$resolved = $this->resolve_mentioned_users($candidates);
 
@@ -202,7 +356,7 @@ class shout_manager
 	{
 		if (empty($candidates))
 		{
-			return [];
+			return array();
 		}
 
 		$sql = 'SELECT user_id, username, username_clean, user_colour
@@ -210,7 +364,7 @@ class shout_manager
 			WHERE ' . $this->db->sql_in_set('username_clean', array_values($candidates));
 		$result = $this->db->sql_query($sql);
 
-		$users = [];
+		$users = array();
 		while ($row = $this->db->sql_fetchrow($result))
 		{
 			$user_html = get_username_string(
@@ -258,6 +412,72 @@ class shout_manager
 		);
 	}
 
+	public function get_user_profile_card($user_id, $root_path, $php_ext)
+	{
+		$user_id = (int) $user_id;
+		if ($user_id <= 0 || $user_id === ANONYMOUS)
+		{
+			return null;
+		}
+
+		$sql = 'SELECT u.user_id, u.username, u.user_colour, u.user_avatar, u.user_avatar_type, u.user_avatar_width, u.user_avatar_height, u.user_posts, u.user_regdate, u.user_rank, u.user_type, u.user_allow_pm, b.bot_id
+			FROM ' . USERS_TABLE . ' u
+			LEFT JOIN ' . BOTS_TABLE . ' b ON b.user_id = u.user_id AND b.bot_active = 1
+			WHERE u.user_id = ' . (int) $user_id;
+		$result = $this->db->sql_query($sql);
+		$row = $this->db->sql_fetchrow($result);
+		$this->db->sql_freeresult($result);
+
+		if (!$row)
+		{
+			return null;
+		}
+
+		if (!function_exists('phpbb_get_user_rank'))
+		{
+			include($root_path . 'includes/functions_display.' . $php_ext);
+		}
+
+		$rank_data = phpbb_get_user_rank($row, (int) $row['user_posts']);
+
+		$is_bot = !empty($row['bot_id']) || ((int) $row['user_type'] === USER_IGNORE);
+		$avatar = phpbb_get_user_avatar(array(
+			'avatar'        => $row['user_avatar'],
+			'avatar_type'   => $row['user_avatar_type'],
+			'avatar_width'  => $row['user_avatar_width'],
+			'avatar_height' => $row['user_avatar_height'],
+		));
+
+		if ($is_bot && empty($avatar))
+		{
+			$bot_avatar_url = generate_board_url() . '/ext/isaac/shoutbox/styles/prosilver/theme/images/Bot.png';
+			$avatar = '<img class="avatar" src="' . utf8_htmlspecialchars($bot_avatar_url) . '" width="100" height="100" alt="' . utf8_htmlspecialchars($row['username']) . '" />';
+		}
+
+		$current_uid = (int) $this->user->data['user_id'];
+		$can_pm = (!$is_bot
+			&& $current_uid !== ANONYMOUS
+			&& empty($this->user->data['is_bot'])
+			&& $current_uid !== $user_id
+			&& !empty($row['user_allow_pm'])
+			&& (bool) $this->config['allow_privmsg']
+			&& (bool) $this->auth->acl_get('u_sendpm'));
+
+		return array(
+			'id'          => $user_id,
+			'username'    => htmlspecialchars_decode((string) $row['username'], ENT_COMPAT),
+			'user_html'   => get_username_string('full', $user_id, $row['username'], $row['user_colour']),
+			'avatar'      => $avatar,
+			'is_bot'      => $is_bot,
+			'rank_title'  => (string) ($rank_data['title'] ?? ''),
+			'rank_img'    => (string) ($rank_data['img'] ?? ''),
+			'posts'       => (int) $row['user_posts'],
+			'joined'      => $this->user->format_date((int) $row['user_regdate'], '|M d, Y|'),
+			'profile_url' => append_sid("{$root_path}memberlist.{$php_ext}", 'mode=viewprofile&u=' . $user_id, false),
+			'pm_url'      => $can_pm ? append_sid("{$root_path}ucp.{$php_ext}", 'i=pm&mode=compose&u=' . $user_id, false) : '',
+		);
+	}
+
 	public function set_user_status($uid, $status, $until)
 	{
 		switch ($status)
@@ -279,10 +499,10 @@ class shout_manager
 			break;
 		}
 
-		$sql_ary = [
+		$sql_ary = array(
 			'user_isaac_sb_status'       => $safe_status,
 			'user_isaac_sb_status_until' => ($safe_status === 'online') ? 0 : (int) $until,
-		];
+		);
 
 		$sql = 'UPDATE ' . USERS_TABLE . '
 			SET ' . $this->db->sql_build_array('UPDATE', $sql_ary) . '
@@ -297,13 +517,13 @@ class shout_manager
 		$uid = (int) $this->user->data['user_id'];
 		if ($uid === ANONYMOUS || !empty($this->user->data['is_bot']))
 		{
-			return ['status' => 'online', 'until' => 0];
+			return array('status' => 'online', 'until' => 0);
 		}
 
 		$status = !empty($this->user->data['user_isaac_sb_status']) ? (string) $this->user->data['user_isaac_sb_status'] : 'online';
 		$until = (int) ($this->user->data['user_isaac_sb_status_until'] ?? 0);
 
-		if (!in_array($status, ['online', 'idle', 'dnd', 'invisible'], true))
+		if (!in_array($status, array('online', 'idle', 'dnd', 'invisible'), true))
 		{
 			$status = 'online';
 			$until = 0;
@@ -316,25 +536,25 @@ class shout_manager
 			$this->user->data['user_isaac_sb_status'] = 'online';
 			$this->user->data['user_isaac_sb_status_until'] = 0;
 
-			return ['status' => 'online', 'until' => 0];
+			return array('status' => 'online', 'until' => 0);
 		}
 
-		return [
+		return array(
 			'status' => $status,
 			'until'  => ($status === 'online') ? 0 : $until,
-		];
+		);
 	}
 
 	protected function expire_outdated_statuses($now)
 	{
 		$sql = 'SELECT user_id
 			FROM ' . USERS_TABLE . '
-			WHERE ' . $this->db->sql_in_set('user_isaac_sb_status', ['idle', 'dnd', 'invisible']) . '
+			WHERE ' . $this->db->sql_in_set('user_isaac_sb_status', array('idle', 'dnd', 'invisible')) . '
 				AND user_isaac_sb_status_until > 0
 				AND user_isaac_sb_status_until <= ' . (int) $now;
 		$result = $this->db->sql_query($sql);
 
-		$expired_ids = [];
+		$expired_ids = array();
 		while ($row = $this->db->sql_fetchrow($result))
 		{
 			$expired_ids[] = (int) $row['user_id'];
@@ -343,15 +563,25 @@ class shout_manager
 
 		if (!empty($expired_ids))
 		{
-			$sql_ary = [
+			$sql_ary = array(
 				'user_isaac_sb_status'       => 'online',
 				'user_isaac_sb_status_until' => 0,
-			];
+			);
 			$sql = 'UPDATE ' . USERS_TABLE . '
 				SET ' . $this->db->sql_build_array('UPDATE', $sql_ary) . '
 				WHERE ' . $this->db->sql_in_set('user_id', $expired_ids);
 			$this->db->sql_query($sql);
 		}
+	}
+
+	protected function is_mobile_browser($user_agent)
+	{
+		if ($user_agent === '')
+		{
+			return false;
+		}
+
+		return (bool) preg_match('/Mobile|Android|iPhone|iPad|iPod|Windows Phone|webOS|BlackBerry|Opera Mini|IEMobile/i', $user_agent);
 	}
 
 	public function get_online_users()
@@ -363,52 +593,106 @@ class shout_manager
 
 		$this->expire_outdated_statuses($now);
 
-		$sql_ary = [
-			'SELECT'   => 'u.user_id, u.username, u.username_clean, u.user_colour, u.user_avatar, u.user_avatar_type, u.user_avatar_width, u.user_avatar_height, u.user_isaac_sb_status, u.user_isaac_sb_status_until, MAX(s.session_time) AS last_seen',
-			'FROM'     => [
+		$sql_ary = array(
+			'SELECT'   => 'u.user_id, u.username, u.username_clean, u.user_colour, u.user_avatar, u.user_avatar_type, u.user_avatar_width, u.user_avatar_height, u.user_isaac_sb_status, u.user_isaac_sb_status_until, s.session_time, s.session_browser, b.bot_id',
+			'FROM'     => array(
 				SESSIONS_TABLE => 's',
 				USERS_TABLE    => 'u',
-			],
+			),
+			'LEFT_JOIN' => array(
+				array(
+					'FROM' => array(BOTS_TABLE => 'b'),
+					'ON'   => 'b.user_id = u.user_id AND b.bot_active = 1',
+				),
+			),
 			'WHERE'    => 's.session_user_id = u.user_id
 				AND s.session_time >= ' . (int) $cutoff_idle . '
 				AND s.session_user_id <> ' . (int) ANONYMOUS . '
-				AND (s.session_viewonline = 1 OR u.user_id = ' . (int) $current_uid . ')',
-			'GROUP_BY' => 'u.user_id, u.username, u.username_clean, u.user_colour, u.user_avatar, u.user_avatar_type, u.user_avatar_width, u.user_avatar_height, u.user_isaac_sb_status, u.user_isaac_sb_status_until',
-			'ORDER_BY' => 'u.username_clean ASC',
-		];
+				AND (s.session_viewonline = 1 OR u.user_id = ' . (int) $current_uid . ' OR b.bot_id IS NOT NULL)',
+			'ORDER_BY' => 'u.username_clean ASC, s.session_time DESC',
+		);
 
 		$sql = $this->db->sql_build_query('SELECT', $sql_ary);
-		$result = $this->db->sql_query_limit($sql, 50);
+		$result = $this->db->sql_query_limit($sql, 100);
 
-		$raw_users = [];
-		$user_ids = [];
+		$grouped_users = array();
 		while ($row = $this->db->sql_fetchrow($result))
 		{
 			$uid = (int) $row['user_id'];
-			$pref_status = !empty($row['user_isaac_sb_status']) ? (string) $row['user_isaac_sb_status'] : 'online';
+			$is_bot = !empty($row['bot_id']);
+			$pref_status = $is_bot ? 'online' : (!empty($row['user_isaac_sb_status']) ? (string) $row['user_isaac_sb_status'] : 'online');
 			$until = (int) ($row['user_isaac_sb_status_until'] ?? 0);
 
-			if ($pref_status !== 'online' && $until > 0 && $until <= $now)
+			if (!$is_bot && $pref_status !== 'online' && $until > 0 && $until <= $now)
 			{
 				$pref_status = 'online';
 			}
 
-			if ($pref_status === 'invisible' && $uid !== $current_uid)
+			if (!$is_bot && $pref_status === 'invisible' && $uid !== $current_uid)
 			{
 				continue;
 			}
 
-			$row['_resolved_status'] = $pref_status;
-			$raw_users[] = $row;
-			$user_ids[] = $uid;
+			$sess_time = (int) $row['session_time'];
+			$sess_mobile = !$is_bot && $this->is_mobile_browser((string) ($row['session_browser'] ?? ''));
+
+			if (!isset($grouped_users[$uid]))
+			{
+				$row['_is_bot'] = $is_bot;
+				$row['_resolved_status'] = $pref_status;
+				$row['last_seen'] = $sess_time;
+				$row['_is_mobile'] = $sess_mobile;
+				$grouped_users[$uid] = $row;
+			}
+			else
+			{
+				if ($sess_time > (int) $grouped_users[$uid]['last_seen'])
+				{
+					$grouped_users[$uid]['last_seen'] = $sess_time;
+				}
+				if ($sess_mobile)
+				{
+					$grouped_users[$uid]['_is_mobile'] = true;
+				}
+			}
 		}
 		$this->db->sql_freeresult($result);
 
-		$admins = [];
-		$mods = [];
-		if (!empty($user_ids))
+		$raw_users = array_slice(array_values($grouped_users), 0, 50);
+		$all_ids = array_column($raw_users, 'user_id');
+
+		$group_bots = array();
+		if (!empty($all_ids))
 		{
-			$admin_acl = $this->auth->acl_get_list($user_ids, 'a_');
+			$sql_bots = 'SELECT ug.user_id
+				FROM ' . USER_GROUP_TABLE . ' ug
+				INNER JOIN ' . GROUPS_TABLE . " g ON g.group_id = ug.group_id
+				WHERE g.group_name = 'BOTS'
+					AND ug.user_pending = 0
+					AND " . $this->db->sql_in_set('ug.user_id', $all_ids);
+			$res_bots = $this->db->sql_query($sql_bots);
+			while ($b_row = $this->db->sql_fetchrow($res_bots))
+			{
+				$group_bots[(int) $b_row['user_id']] = true;
+			}
+			$this->db->sql_freeresult($res_bots);
+		}
+
+		$human_ids = array();
+		foreach ($raw_users as $r)
+		{
+			$uid = (int) $r['user_id'];
+			if (empty($r['_is_bot']) && !isset($group_bots[$uid]))
+			{
+				$human_ids[] = $uid;
+			}
+		}
+
+		$admins = array();
+		$mods = array();
+		if (!empty($human_ids))
+		{
+			$admin_acl = $this->auth->acl_get_list($human_ids, 'a_');
 			if (!empty($admin_acl))
 			{
 				foreach ($admin_acl as $forum_id => $perms)
@@ -423,7 +707,7 @@ class shout_manager
 				}
 			}
 
-			$mod_acl = $this->auth->acl_get_list($user_ids, 'm_');
+			$mod_acl = $this->auth->acl_get_list($human_ids, 'm_');
 			if (!empty($mod_acl))
 			{
 				foreach ($mod_acl as $forum_id => $perms)
@@ -439,53 +723,141 @@ class shout_manager
 			}
 		}
 
-		$users = [];
+		$bot_avatar_url = generate_board_url() . '/ext/isaac/shoutbox/styles/prosilver/theme/images/Bot.png';
+
+		$users = array();
 		foreach ($raw_users as $row)
 		{
 			$uid = (int) $row['user_id'];
+			$is_bot = (!empty($row['_is_bot']) || isset($group_bots[$uid]));
+
 			$role = 'user';
-			if (isset($admins[$uid]))
+			if ($is_bot)
+			{
+				$role = 'bot';
+			}
+			else if (isset($admins[$uid]))
 			{
 				$role = 'admin';
 			}
-			elseif (isset($mods[$uid]))
+			else if (isset($mods[$uid]))
 			{
 				$role = 'mod';
 			}
 
-			$pref_status = $row['_resolved_status'];
-			if (!in_array($pref_status, ['online', 'idle', 'dnd', 'invisible'], true))
+			$pref_status = $is_bot ? 'online' : $row['_resolved_status'];
+			if (!in_array($pref_status, array('online', 'idle', 'dnd', 'invisible'), true))
 			{
 				$pref_status = 'online';
 			}
 
 			$display_status = $pref_status;
-			if ($pref_status === 'online' && (int) $row['last_seen'] < $cutoff_active)
+			if (!$is_bot && $pref_status === 'online' && (int) $row['last_seen'] < $cutoff_active)
 			{
 				$display_status = 'idle';
 			}
 
-			$avatar = phpbb_get_user_avatar([
+			$avatar = phpbb_get_user_avatar(array(
 				'avatar'        => $row['user_avatar'],
 				'avatar_type'   => $row['user_avatar_type'],
 				'avatar_width'  => $row['user_avatar_width'],
 				'avatar_height' => $row['user_avatar_height'],
-			]);
+			));
 
-			$users[] = [
+			if ($is_bot && empty($avatar))
+			{
+				$avatar = '<img class="avatar" src="' . utf8_htmlspecialchars($bot_avatar_url) . '" width="28" height="28" alt="' . utf8_htmlspecialchars($row['username']) . '" />';
+			}
+
+			$users[] = array(
 				'id'        => $uid,
-				'username'  => $row['username'],
+				'username'  => htmlspecialchars_decode((string) $row['username'], ENT_COMPAT),
 				'user_html' => get_username_string('full', $uid, $row['username'], $row['user_colour']),
 				'avatar'    => $avatar,
 				'status'    => $display_status,
+				'is_mobile' => (!$is_bot && $display_status === 'online' && !empty($row['_is_mobile'])),
 				'role'      => $role,
-			];
+			);
 		}
 
-		return [
+		return array(
 			'count' => count($users),
 			'users' => $users,
-		];
+		);
+	}
+
+	public function set_user_typing($uid, $username, $is_typing = true, $topic_id = 0)
+	{
+		$uid = (int) $uid;
+		$topic_id = max(0, (int) $topic_id);
+		if ($uid === ANONYMOUS || !empty($this->user->data['is_bot']))
+		{
+			return;
+		}
+
+		$now = time();
+		$data = $this->cache->get('_isaac_sb_typing');
+		$data = is_array($data) ? $data : array();
+
+		foreach ($data as $k => $entry)
+		{
+			if (!is_array($entry) || empty($entry['expires']) || (int) $entry['expires'] <= $now)
+			{
+				unset($data[$k]);
+			}
+		}
+
+		$eff = $this->get_effective_user_status();
+		if (!$is_typing || $eff['status'] === 'invisible')
+		{
+			unset($data[$uid]);
+		}
+		else
+		{
+			$data[$uid] = array(
+				'username' => (string) $username,
+				'topic_id' => $topic_id,
+				'expires'  => $now + 5,
+			);
+		}
+
+		$this->cache->put('_isaac_sb_typing', $data, 15);
+	}
+
+	public function get_typing_users($topic_id = 0)
+	{
+		$now = time();
+		$topic_id = max(0, (int) $topic_id);
+		$current_uid = (int) $this->user->data['user_id'];
+		$data = $this->cache->get('_isaac_sb_typing');
+		if (!is_array($data) || empty($data))
+		{
+			return array();
+		}
+
+		$typing = array();
+		$changed = false;
+		foreach ($data as $uid => $entry)
+		{
+			if (!is_array($entry) || empty($entry['expires']) || (int) $entry['expires'] <= $now)
+			{
+				unset($data[$uid]);
+				$changed = true;
+				continue;
+			}
+			$entry_topic = isset($entry['topic_id']) ? (int) $entry['topic_id'] : 0;
+			if ((int) $uid !== $current_uid && $entry_topic === $topic_id && !empty($entry['username']))
+			{
+				$typing[] = (string) $entry['username'];
+			}
+		}
+
+		if ($changed)
+		{
+			$this->cache->put('_isaac_sb_typing', $data, 15);
+		}
+
+		return $typing;
 	}
 
 	public function get_messages_table()

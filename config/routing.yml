@@ -1,7 +1,10 @@
 isaac_shoutbox_page:
     path: /shoutbox
     defaults: { _controller: isaac.shoutbox.controller.main:display_page }
-    methods: [GET]
+
+isaac_shoutbox_mobile:
+    path: /shoutbox/mobile
+    defaults: { _controller: isaac.shoutbox.controller.main:display_mobile }
 
 isaac_shoutbox_fetch:
     path: /shoutbox/fetch
@@ -9,17 +12,31 @@ isaac_shoutbox_fetch:
     methods: [GET]
 
 isaac_shoutbox_fetch_new:
-    path: /shoutbox/fetch/new/{last_id}
-    defaults: { _controller: isaac.shoutbox.controller.main:fetch_new }
+    path: /shoutbox/fetch-new/{last_id}
+    defaults: { _controller: isaac.shoutbox.controller.main:fetch_new, last_id: 0 }
     requirements:
-        last_id: '\d+'
+        last_id: \d+
     methods: [GET]
 
 isaac_shoutbox_fetch_old:
-    path: /shoutbox/fetch/old/{first_id}
-    defaults: { _controller: isaac.shoutbox.controller.main:fetch_old }
+    path: /shoutbox/fetch-old/{first_id}
+    defaults: { _controller: isaac.shoutbox.controller.main:fetch_old, first_id: 0 }
     requirements:
-        first_id: '\d+'
+        first_id: \d+
+    methods: [GET]
+
+isaac_shoutbox_fetch_topics:
+    path: /shoutbox/fetch-topics/{forum_id}
+    defaults: { _controller: isaac.shoutbox.controller.main:fetch_topics, forum_id: 0 }
+    requirements:
+        forum_id: \d+
+    methods: [GET]
+
+isaac_shoutbox_profile:
+    path: /shoutbox/profile/{user_id}
+    defaults: { _controller: isaac.shoutbox.controller.main:fetch_profile, user_id: 0 }
+    requirements:
+        user_id: \d+
     methods: [GET]
 
 isaac_shoutbox_send:
@@ -45,4 +62,9 @@ isaac_shoutbox_smilies:
 isaac_shoutbox_status:
     path: /shoutbox/status
     defaults: { _controller: isaac.shoutbox.controller.main:update_status }
+    methods: [POST]
+
+isaac_shoutbox_typing:
+    path: /shoutbox/typing
+    defaults: { _controller: isaac.shoutbox.controller.main:update_typing }
     methods: [POST]

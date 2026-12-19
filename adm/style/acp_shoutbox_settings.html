@@ -26,10 +26,10 @@
 		<dl>
 			<dt><label for="isaac_sb_dateformat_select">{{ lang('ACP_ISAAC_SB_DATEFORMAT') ~ lang('COLON') }}</label><br /><span>{{ lang('ACP_ISAAC_SB_DATEFORMAT_EXPLAIN') }}</span></dt>
 			<dd>
-				<select id="isaac_sb_dateformat_select" onchange="var inp = document.getElementById('isaac_sb_dateformat'); if (this.value === 'custom') { inp.style.display = 'inline-block'; } else { inp.style.display = 'none'; inp.value = this.value; }">
+				<select id="isaac_sb_dateformat_select" name="isaac_sb_dateformat_select">
 					{{ S_ISAAC_SB_DATEFORMAT_OPTIONS }}
 				</select>
-				<input type="text" id="isaac_sb_dateformat" name="isaac_sb_dateformat" value="{{ ISAAC_SB_DATEFORMAT }}" maxlength="30" style="{% if not S_ISAAC_SB_CUSTOM_DATEFORMAT %}display:none;{% endif %}" />
+				<input type="text" id="isaac_sb_dateformat" name="isaac_sb_dateformat" value="{{ ISAAC_SB_DATEFORMAT }}" maxlength="30"{% if not S_ISAAC_SB_CUSTOM_DATEFORMAT %} style="display:none;"{% endif %} />
 			</dd>
 		</dl>
 	</fieldset>
@@ -62,7 +62,7 @@
 		<dl>
 			<dt><label>{{ lang('ACP_ISAAC_SB_PURGE_NOW') ~ lang('COLON') }}</label><br /><span>{{ lang('ACP_ISAAC_SB_PURGE_NOW_EXPLAIN') }}</span></dt>
 			<dd>
-				<input class="button2" type="submit" name="purge_now" value="{{ lang('ACP_ISAAC_SB_PURGE_NOW_BTN') }}" onclick="return confirm('{{ lang('ACP_ISAAC_SB_PURGE_CONFIRM')|e('js') }}');" />
+				<input class="button2" type="submit" id="isaac_sb_purge_now" name="purge_now" value="{{ lang('ACP_ISAAC_SB_PURGE_NOW_BTN') }}" data-confirm-msg="{{ lang('ACP_ISAAC_SB_PURGE_CONFIRM') }}" />
 			</dd>
 		</dl>
 	</fieldset>
@@ -74,4 +74,5 @@
 	</fieldset>
 </form>
 
+{% INCLUDEJS '@isaac_shoutbox/js/shoutbox_acp.js' %}
 {% include 'overall_footer.html' %}

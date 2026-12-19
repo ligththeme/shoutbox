@@ -21,7 +21,7 @@ class m2_initial_data extends \phpbb\db\migration\migration
 	{
 		$data = [
 			['config.add', ['isaac_sb_position', 'bottom']],
-			['config.add', ['isaac_sb_height', 250]],
+			['config.add', ['isaac_sb_height', 350]],
 			['config.add', ['isaac_sb_refresh', 5]],
 			['config.add', ['isaac_sb_flood_interval', 3]],
 			['config.add', ['isaac_sb_max_length', 500]],
@@ -56,10 +56,10 @@ class m2_initial_data extends \phpbb\db\migration\migration
 		];
 
 		$role_permissions = [
-			'ROLE_MOD_FULL'       => ['m_isaac_sb_edit', 'm_isaac_sb_delete'],
-			'ROLE_MOD_STANDARD'   => ['m_isaac_sb_edit', 'm_isaac_sb_delete'],
-			'ROLE_FORUM_FULL'     => ['u_isaac_sb_view', 'u_isaac_sb_post', 'u_isaac_sb_quote', 'u_isaac_sb_bbcode', 'u_isaac_sb_edit', 'u_isaac_sb_delete'],
-			'ROLE_FORUM_STANDARD' => ['u_isaac_sb_view', 'u_isaac_sb_post', 'u_isaac_sb_quote', 'u_isaac_sb_bbcode'],
+			'ROLE_MOD_FULL'      => ['m_isaac_sb_edit', 'm_isaac_sb_delete'],
+			'ROLE_MOD_STANDARD'  => ['m_isaac_sb_edit', 'm_isaac_sb_delete'],
+			'ROLE_USER_FULL'     => ['u_isaac_sb_view', 'u_isaac_sb_post', 'u_isaac_sb_quote', 'u_isaac_sb_bbcode', 'u_isaac_sb_edit', 'u_isaac_sb_delete'],
+			'ROLE_USER_STANDARD' => ['u_isaac_sb_view', 'u_isaac_sb_post', 'u_isaac_sb_quote', 'u_isaac_sb_bbcode'],
 		];
 
 		foreach ($role_permissions as $role => $perms)

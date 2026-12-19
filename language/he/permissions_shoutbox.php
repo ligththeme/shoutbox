@@ -15,16 +15,16 @@ if (!defined('IN_PHPBB'))
 
 if (empty($lang) || !is_array($lang))
 {
-	$lang = [];
+	$lang = array();
 }
 
-$lang = array_merge($lang, [
-	'ACL_U_ISAAC_SB_VIEW'   => 'יכול לצפות בצ׳אט החי',
-	'ACL_U_ISAAC_SB_POST'   => 'יכול לשלוח הודעות בצ׳אט החי',
-	'ACL_U_ISAAC_SB_QUOTE'  => 'יכול לתייג משתמשים בצ׳אט החי',
-	'ACL_U_ISAAC_SB_BBCODE' => 'יכול להשתמש ב-BBCode בצ׳אט החי',
-	'ACL_U_ISAAC_SB_EDIT'   => 'יכול לערוך הודעות של עצמו בצ׳אט החי',
-	'ACL_U_ISAAC_SB_DELETE' => 'יכול למחוק הודעות של עצמו בצ׳אט החי',
-	'ACL_M_ISAAC_SB_EDIT'   => 'יכול לערוך הודעות של משתמשים אחרים בצ׳אט החי',
-	'ACL_M_ISAAC_SB_DELETE' => 'יכול למחוק הודעות של משתמשים אחרים בצ׳אט החי',
-]);
+$lang = array_merge($lang, array(
+	'ACL_U_ISAAC_SB_VIEW'   => 'יכול לצפות בתיבת הצ׳אט',
+	'ACL_U_ISAAC_SB_POST'   => 'יכול לשלוח הודעות בתיבת הצ׳אט',
+	'ACL_U_ISAAC_SB_QUOTE'  => 'יכול להשתמש בכפתורי אזכור מהיר בתיבת הצ׳אט',
+	'ACL_U_ISAAC_SB_BBCODE' => 'יכול להשתמש ב-BBCode בתיבת הצ׳אט',
+	'ACL_U_ISAAC_SB_EDIT'   => 'יכול לערוך הודעות של עצמו בתיבת הצ׳אט',
+	'ACL_U_ISAAC_SB_DELETE' => 'יכול למחוק הודעות של עצמו בתיבת הצ׳אט',
+	'ACL_M_ISAAC_SB_EDIT'   => 'יכול לערוך כל הודעה בתיבת הצ׳אט',
+	'ACL_M_ISAAC_SB_DELETE' => 'יכול למחוק כל הודעה בתיבת הצ׳אט',
+));
