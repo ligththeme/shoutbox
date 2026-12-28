@@ -31,6 +31,7 @@ services:
             - '@auth'
             - '@cache.driver'
             - '@config'
+            - '@content.visibility'
             - '@controller.helper'
             - '@dbal.conn'
             - '@dispatcher'

@@ -123,13 +123,8 @@ class main_listener implements EventSubscriberInterface
 		}
 
 		$this->language->add_lang('shoutbox', 'isaac/shoutbox');
-		add_form_key('isaac_sb_post');
 
-		if (!function_exists('make_forum_select'))
-		{
-			include($this->root_path . 'includes/functions_admin.' . $this->php_ext);
-		}
-		$forum_options = make_forum_select(false, false, true, false, true, false, false);
+		$forum_options = $this->manager->get_forum_select_options();
 
 		$position = (string) ($this->config['isaac_sb_position'] ?? 'bottom');
 		$height = (int) ($this->config['isaac_sb_height'] ?? 350);
@@ -141,6 +136,7 @@ class main_listener implements EventSubscriberInterface
 		$eff = $this->manager->get_effective_user_status();
 		$remaining_sec = ($eff['status'] !== 'online' && $eff['until'] > $now) ? ($eff['until'] - $now) : 0;
 		$status_key = $this->manager->build_ajax_token('isaac_sb_status');
+		$post_key = $this->manager->build_ajax_token('isaac_sb_post');
 
 		$this->template->assign_vars([
 			'S_ISAAC_SB_ENABLED'         => true,
@@ -156,6 +152,8 @@ class main_listener implements EventSubscriberInterface
 			'ISAAC_SB_STATUS_REMAINING'  => $remaining_sec,
 			'ISAAC_SB_STATUS_TIME'       => $status_key['creation_time'],
 			'ISAAC_SB_STATUS_TOKEN'      => $status_key['form_token'],
+			'ISAAC_SB_POST_TIME'         => $post_key['creation_time'],
+			'ISAAC_SB_POST_TOKEN'        => $post_key['form_token'],
 			'ISAAC_SB_HEIGHT'            => $height,
 			'ISAAC_SB_REFRESH'           => $refresh * 1000,
 			'ISAAC_SB_MAX_LENGTH'        => $max_length,
@@ -276,3 +274,4 @@ class main_listener implements EventSubscriberInterface
 		$this->db->sql_query($sql);
 	}
 }
+

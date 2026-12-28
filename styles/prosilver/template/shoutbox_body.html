@@ -94,11 +94,11 @@
 						</select>
 					</div>
 					<ul id="isaac_sb_rooms_list" class="isaac-sb-rooms-list blockout-pit">
-						<li class="wall top" aria-hidden="true"></li>
-						<li class="wall bottom" aria-hidden="true"></li>
-						<li class="wall left" aria-hidden="true"></li>
-						<li class="wall right" aria-hidden="true"></li>
-						<li class="wall floor" aria-hidden="true"></li>
+						<li class="robot-room-wall robot-room-top" aria-hidden="true"></li>
+						<li class="robot-room-wall robot-room-bottom" aria-hidden="true"></li>
+						<li class="robot-room-wall robot-room-left" aria-hidden="true"></li>
+						<li class="robot-room-wall robot-room-right" aria-hidden="true"></li>
+						<li class="robot-room-wall robot-room-floor" aria-hidden="true"></li>
 						<li class="isaac-sb-room-item is-lobby is-active" data-topic-id="0" data-room-title="{{ lang('ISAAC_SB_LOBBY') }}">
 							<span class="isaac-sb-room-icon"><i class="icon fa-home fa-fw" aria-hidden="true"></i></span>
 							<span class="isaac-sb-room-info">
@@ -175,6 +175,7 @@
 											<li><button type="button" class="isaac-sb-duration-opt" data-status="idle" data-duration="0">{{ lang('ISAAC_SB_DURATION_FOREVER') }}</button></li>
 										</ul>
 									</li>
+
 									<li class="isaac-sb-status-item has-submenu" role="menuitem">
 										<button type="button" class="isaac-sb-status-opt" data-status="dnd" data-duration="0" data-label="{{ lang('ISAAC_SB_STATUS_DND') }}">
 											<span class="isaac-sb-menu-dot is-dnd" aria-hidden="true"><i class="icon fa-minus-circle fa-fw"></i></span>
@@ -215,7 +216,6 @@
 							</div>
 						{% endif %}
 
-
 						<button type="button" id="isaac_sb_toggle_rooms_btn" class="button button-icon-only"
 							title="{{ lang('ISAAC_SB_TOGGLE_ROOMS') }}">
 							<i class="icon fa-list-ul fa-fw" aria-hidden="true"></i>
@@ -245,7 +245,8 @@
 						</div>
 						<button type="submit" id="isaac_sb_submit" class="button button-secondary">{{ lang('SUBMIT') }}</button>
 					</div>
-					{{ S_FORM_TOKEN }}
+					<input type="hidden" name="creation_time" value="{{ ISAAC_SB_POST_TIME }}" />
+					<input type="hidden" name="form_token" value="{{ ISAAC_SB_POST_TOKEN }}" />
 				</form>
 			{% else %}
 				<div class="isaac-sb-guest-bar">{{ lang('ISAAC_SB_GUEST_NOTICE') }}</div>
@@ -276,7 +277,7 @@
 		</div>
 		<div class="isaac-sb-text" data-slot="message"></div>
 		<div class="isaac-sb-inline-edit" data-slot="edit-box" style="display: none;">
-			<input type="text" class="inputbox isaac-sb-edit-input" maxlength="{{ ISAAC_SB_MAX_LENGTH }}" />
+			<textarea class="inputbox isaac-sb-edit-input" rows="1" maxlength="{{ ISAAC_SB_MAX_LENGTH }}"></textarea>
 			<button type="button" class="button button-secondary isaac-sb-edit-save">{{ lang('ISAAC_SB_SAVE') }}</button>
 			<button type="button" class="button button-secondary isaac-sb-edit-cancel">{{ lang('ISAAC_SB_CANCEL') }}</button>
 		</div>
@@ -285,3 +286,4 @@
 
 <div id="isaac_sb_profile_card" class="isaac-sb-profile-card panel bg1" style="display: none;" role="dialog" aria-hidden="true"></div>
 {% endif %}
+

@@ -818,6 +818,8 @@
 }
 
 .isaac-sb-smilies-panel img {
+	max-width: 96px;
+	max-height: 96px;
 	cursor: pointer;
 	margin: 2px 4px;
 	vertical-align: middle;
@@ -1384,7 +1386,7 @@ body.isaac-sb-mobile-page {
 	perspective: 400px;
 }
 
-.wall {
+.robot-room-wall {
 	position: absolute;
 	background-image:
 		linear-gradient(to right, rgba(128, 128, 128, 0.1) 2px, transparent 2px),
@@ -1394,7 +1396,7 @@ body.isaac-sb-mobile-page {
 	will-change: transform;
 }
 
-.wall.top {
+.robot-room-wall.robot-room-top {
 	top: 0;
 	left: 0;
 	width: 100%;
@@ -1403,7 +1405,7 @@ body.isaac-sb-mobile-page {
 	transform: rotateX(-90deg);
 }
 
-.wall.bottom {
+.robot-room-wall.robot-room-bottom {
 	bottom: 0;
 	left: 0;
 	width: 100%;
@@ -1412,7 +1414,7 @@ body.isaac-sb-mobile-page {
 	transform: rotateX(90deg);
 }
 
-.wall.left {
+.robot-room-wall.robot-room-left {
 	top: 0;
 	left: 0;
 	width: 180px;
@@ -1421,7 +1423,7 @@ body.isaac-sb-mobile-page {
 	transform: rotateY(90deg);
 }
 
-.wall.right {
+.robot-room-wall.robot-room-right {
 	top: 0;
 	right: 0;
 	width: 180px;
@@ -1430,7 +1432,7 @@ body.isaac-sb-mobile-page {
 	transform: rotateY(-90deg);
 }
 
-.wall.floor {
+.robot-room-wall.robot-room-floor {
 	top: 0;
 	left: 0;
 	width: 100%;

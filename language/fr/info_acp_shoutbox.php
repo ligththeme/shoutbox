@@ -26,4 +26,3 @@ $lang = array_merge($lang, [
 	'LOG_ISAAC_SB_PURGED'           => '<strong>Purge de tous les messages de la shoutbox</strong><br />» %d messages supprimés',
 	'LOG_ISAAC_SB_SETTINGS_UPDATED' => '<strong>Paramètres de la Shoutbox mis à jour</strong>',
 ]);
-

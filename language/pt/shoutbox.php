@@ -87,5 +87,3 @@ $lang = array_merge($lang, array(
 	'ISAAC_SB_PROFILE_PM'             => 'Enviar mensagem privada',
 	'ISAAC_SB_PROFILE_LOADING'        => 'A carregar perfil...',
 ));
-
-

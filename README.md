@@ -16,7 +16,7 @@ A real-time AJAX shoutbox extension for phpBB 3.3.x with topic rooms, user profi
 
 ## Requirements
 
-- phpBB `3.3.0` or higher (`< 4.0.0@dev`)
+- phpBB `3.3.20` or higher (`< 4.0.0@dev`)
 - PHP `7.2.0` or higher
 
 ## Installation

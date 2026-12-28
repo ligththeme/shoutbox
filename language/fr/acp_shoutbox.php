@@ -49,4 +49,3 @@ $lang = array_merge($lang, [
 	'ACP_ISAAC_SB_PURGE_CONFIRM'         => 'Êtes-vous sûr de vouloir supprimer définitivement tous les messages de la shoutbox ?',
 	'ACP_ISAAC_SB_PURGED_SUCCESS'        => '%d messages de la shoutbox ont été supprimés avec succès.',
 ]);
-

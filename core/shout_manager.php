@@ -99,6 +99,11 @@ class shout_manager
 			return false;
 		}
 
+		if (!empty($this->config['edit_time']) && (int) $row['post_time'] <= time() - ((int) $this->config['edit_time'] * 60))
+		{
+			return false;
+		}
+
 		return (bool) $this->auth->acl_get('f_edit', $forum_id);
 	}
 
@@ -108,7 +113,7 @@ class shout_manager
 		$uid = (int) $this->user->data['user_id'];
 		$is_locked = ((int) ($row['topic_status'] ?? 0) === ITEM_LOCKED) || ((int) ($row['forum_status'] ?? 0) === ITEM_LOCKED);
 
-		if ($this->auth->acl_get('m_delete', $forum_id))
+		if ($this->auth->acl_get('m_delete', $forum_id) || $this->auth->acl_get('m_softdelete', $forum_id))
 		{
 			return true;
 		}
@@ -118,7 +123,17 @@ class shout_manager
 			return false;
 		}
 
-		return (bool) $this->auth->acl_get('f_delete', $forum_id);
+		if ((int) $row['post_id'] !== (int) $row['topic_last_post_id'])
+		{
+			return false;
+		}
+
+		if (!empty($this->config['delete_time']) && (int) $row['post_time'] <= time() - ((int) $this->config['delete_time'] * 60))
+		{
+			return false;
+		}
+
+		return (bool) ($this->auth->acl_get('f_delete', $forum_id) || $this->auth->acl_get('f_softdelete', $forum_id));
 	}
 
 	public function get_message($msg_id)
@@ -206,7 +221,7 @@ class shout_manager
 			$output[] = array(
 				'id'                   => (int) $row['msg_id'],
 				'user_id'              => $user_id,
-				'topic_id'             => (int) ($row['topic_id'] ?? 0),
+				'topic_id'             => 0,
 				'user_html'            => get_username_string('full', $user_id, $row['username'], $row['user_colour']),
 				'username'             => ($user_id !== ANONYMOUS) ? htmlspecialchars_decode((string) $row['username'], ENT_COMPAT) : '',
 				'avatar'               => $avatar,
@@ -415,7 +430,7 @@ class shout_manager
 	public function get_user_profile_card($user_id, $root_path, $php_ext)
 	{
 		$user_id = (int) $user_id;
-		if ($user_id <= 0 || $user_id === ANONYMOUS)
+		if ($user_id <= 0 || $user_id === ANONYMOUS || !$this->auth->acl_get('u_viewprofile'))
 		{
 			return null;
 		}
@@ -429,6 +444,11 @@ class shout_manager
 		$this->db->sql_freeresult($result);
 
 		if (!$row)
+		{
+			return null;
+		}
+
+		if ((int) $row['user_type'] === USER_INACTIVE && !$this->auth->acl_get('a_user'))
 		{
 			return null;
 		}
@@ -815,7 +835,7 @@ class shout_manager
 		else
 		{
 			$data[$uid] = array(
-				'username' => (string) $username,
+				'username' => htmlspecialchars_decode((string) $username, ENT_COMPAT),
 				'topic_id' => $topic_id,
 				'expires'  => $now + 5,
 			);
@@ -858,6 +878,123 @@ class shout_manager
 		}
 
 		return $typing;
+	}
+
+	public function get_forum_select_options()
+	{
+		$sql = 'SELECT forum_id, forum_name, parent_id, forum_type, left_id, right_id
+			FROM ' . FORUMS_TABLE . '
+			ORDER BY left_id ASC';
+		$result = $this->db->sql_query($sql);
+
+		$forums = array();
+		while ($row = $this->db->sql_fetchrow($result))
+		{
+			$forums[(int) $row['forum_id']] = $row;
+		}
+		$this->db->sql_freeresult($result);
+
+		if (empty($forums))
+		{
+			return '';
+		}
+
+		$right = 0;
+		$padding_store = array('0' => '');
+		$padding = '';
+		$visible_items = array();
+
+		foreach ($forums as $row)
+		{
+			$fid = (int) $row['forum_id'];
+			$parent_id = (int) $row['parent_id'];
+			$left_id = (int) $row['left_id'];
+			$right_id = (int) $row['right_id'];
+			$forum_type = (int) $row['forum_type'];
+
+			if ($left_id < $right)
+			{
+				$padding .= '&nbsp; &nbsp;';
+				$padding_store[$parent_id] = $padding;
+			}
+			else if ($left_id > $right + 1)
+			{
+				$padding = isset($padding_store[$parent_id]) ? $padding_store[$parent_id] : '';
+			}
+			$right = $right_id;
+
+			if ($forum_type === FORUM_LINK)
+			{
+				continue;
+			}
+
+			if (!$this->auth->acl_get('f_list', $fid))
+			{
+				continue;
+			}
+
+			$anc_hidden = false;
+			$check_pid = $parent_id;
+			while ($check_pid > 0 && isset($forums[$check_pid]))
+			{
+				if ((int) $forums[$check_pid]['forum_type'] === FORUM_CAT && !$this->auth->acl_get('f_list', $check_pid))
+				{
+					$anc_hidden = true;
+					break;
+				}
+				$check_pid = (int) $forums[$check_pid]['parent_id'];
+			}
+			if ($anc_hidden)
+			{
+				continue;
+			}
+
+			$is_cat = ($forum_type === FORUM_CAT);
+			$can_read = !$is_cat && (bool) $this->auth->acl_get('f_read', $fid);
+
+			$visible_items[] = array(
+				'forum_id' => $fid,
+				'left_id'  => $left_id,
+				'right_id' => $right_id,
+				'is_cat'   => $is_cat,
+				'disabled' => ($is_cat || !$can_read),
+				'label'    => $padding . (string) $row['forum_name'],
+			);
+		}
+
+		$html = '';
+		$total = count($visible_items);
+
+		for ($i = 0; $i < $total; $i++)
+		{
+			$item = $visible_items[$i];
+
+			if ($item['is_cat'])
+			{
+				$has_visible_child = false;
+				for ($j = $i + 1; $j < $total; $j++)
+				{
+					if ($visible_items[$j]['left_id'] > $item['right_id'])
+					{
+						break;
+					}
+					if (!$visible_items[$j]['is_cat'])
+					{
+						$has_visible_child = true;
+						break;
+					}
+				}
+				if (!$has_visible_child)
+				{
+					continue;
+				}
+			}
+
+			$disabled_attr = $item['disabled'] ? ' disabled="disabled" class="disabled-option"' : '';
+			$html .= '<option value="' . $item['forum_id'] . '"' . $disabled_attr . '>' . $item['label'] . '</option>';
+		}
+
+		return $html;
 	}
 
 	public function get_messages_table()

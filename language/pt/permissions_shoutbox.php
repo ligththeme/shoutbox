@@ -28,5 +28,3 @@ $lang = array_merge($lang, array(
 	'ACL_M_ISAAC_SB_EDIT'   => 'Pode editar qualquer mensagem na shoutbox',
 	'ACL_M_ISAAC_SB_DELETE' => 'Pode eliminar qualquer mensagem na shoutbox',
 ));
-
-
