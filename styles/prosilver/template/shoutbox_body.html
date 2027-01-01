@@ -11,6 +11,14 @@
 	data-smilies-url="{{ U_ISAAC_SB_SMILIES }}"
 	data-status-url="{{ U_ISAAC_SB_STATUS }}"
 	data-typing-url="{{ U_ISAAC_SB_TYPING }}"
+	data-mention-search-url="{{ U_ISAAC_SB_MENTION_SEARCH }}"
+	data-react-url="{{ U_ISAAC_SB_REACT }}"
+	data-dm-list-url="{{ U_ISAAC_SB_DM_LIST }}"
+	data-registered="{{ S_ISAAC_SB_REGISTERED ? 1 : 0 }}"
+	data-can-dm="{{ S_ISAAC_SB_CAN_DM ? 1 : 0 }}"
+	data-reactions="{{ ISAAC_SB_REACTIONS_JSON|e('html_attr') }}"
+	data-react-time="{{ ISAAC_SB_REACT_TIME }}"
+	data-react-token="{{ ISAAC_SB_REACT_TOKEN }}"
 	data-user-status="{{ ISAAC_SB_USER_STATUS }}"
 	data-status-remaining="{{ ISAAC_SB_STATUS_REMAINING }}"
 	data-status-time="{{ ISAAC_SB_STATUS_TIME }}"
@@ -22,10 +30,15 @@
 	data-lobby-desc="{{ lang('ISAAC_SB_LOBBY_DESC') }}"
 	data-no-topics="{{ lang('ISAAC_SB_NO_TOPICS') }}"
 	data-mention-title="{{ lang('ISAAC_SB_MENTION') }}"
+	data-dm-title="{{ lang('ISAAC_SB_PROFILE_LIVE_DM') }}"
+	data-dm-room-desc="{{ lang('ISAAC_SB_DM_ROOM_DESC') }}"
+	data-dm-empty="{{ lang('ISAAC_SB_DM_EMPTY') }}"
+	data-add-reaction="{{ lang('ISAAC_SB_ADD_REACTION') }}"
 	data-group-admins="{{ lang('ISAAC_SB_GROUP_ADMINS') }}"
 	data-group-mods="{{ lang('ISAAC_SB_GROUP_MODS') }}"
 	data-group-bots="{{ lang('ISAAC_SB_GROUP_BOTS') }}"
 	data-group-online="{{ lang('ISAAC_SB_GROUP_ONLINE') }}"
+	data-online-more="{{ lang('ISAAC_SB_ONLINE_MORE') }}"
 	data-typing-one="{{ lang('ISAAC_SB_TYPING_ONE') }}"
 	data-typing-two="{{ lang('ISAAC_SB_TYPING_TWO') }}"
 	data-typing-many="{{ lang('ISAAC_SB_TYPING_MANY') }}"
@@ -38,12 +51,14 @@
 	data-profile-joined="{{ lang('ISAAC_SB_PROFILE_JOINED') }}"
 	data-profile-view="{{ lang('ISAAC_SB_PROFILE_VIEW') }}"
 	data-profile-pm="{{ lang('ISAAC_SB_PROFILE_PM') }}"
+	data-profile-live-dm="{{ lang('ISAAC_SB_PROFILE_LIVE_DM') }}"
 	data-profile-loading="{{ lang('ISAAC_SB_PROFILE_LOADING') }}"
 	data-fs-enter="{{ lang('ISAAC_SB_FULLSCREEN_ENTER') }}"
 	data-fs-exit="{{ lang('ISAAC_SB_FULLSCREEN_EXIT') }}"
 	data-fs-active="{{ lang('ISAAC_SB_FULLSCREEN_ACTIVE') }}"
 	data-ios-fs-title="{{ lang('ISAAC_SB_IOS_FS_TITLE') }}"
 	data-ios-fs-body="{{ lang('ISAAC_SB_IOS_FS_BODY') }}">
+
 	<div class="inner">
 		<ul class="topiclist">
 			<li class="header">
@@ -93,12 +108,7 @@
 							{{ ISAAC_SB_FORUM_OPTIONS }}
 						</select>
 					</div>
-					<ul id="isaac_sb_rooms_list" class="isaac-sb-rooms-list blockout-pit">
-						<li class="robot-room-wall robot-room-top" aria-hidden="true"></li>
-						<li class="robot-room-wall robot-room-bottom" aria-hidden="true"></li>
-						<li class="robot-room-wall robot-room-left" aria-hidden="true"></li>
-						<li class="robot-room-wall robot-room-right" aria-hidden="true"></li>
-						<li class="robot-room-wall robot-room-floor" aria-hidden="true"></li>
+					<ul id="isaac_sb_rooms_list" class="isaac-sb-rooms-list">
 						<li class="isaac-sb-room-item is-lobby is-active" data-topic-id="0" data-room-title="{{ lang('ISAAC_SB_LOBBY') }}">
 							<span class="isaac-sb-room-icon"><i class="icon fa-home fa-fw" aria-hidden="true"></i></span>
 							<span class="isaac-sb-room-info">
@@ -106,14 +116,24 @@
 								<span class="isaac-sb-room-meta">{{ lang('ISAAC_SB_LOBBY_DESC') }}</span>
 							</span>
 						</li>
-						<li class="video-item">
-							<video autoplay loop muted playsinline>
-								<source src="{{ BOARD_URL }}ext/isaac/shoutbox/styles/prosilver/theme/images/Robot.webm" type="video/webm">
-							</video>
-						</li>
 					</ul>
-				</aside>
 
+					{% if S_ISAAC_SB_CAN_DM %}
+						<div id="isaac_sb_dm_section" class="isaac-sb-dm-section">
+							<div class="isaac-sb-dm-header">
+								<span><i class="icon fa-envelope fa-fw" aria-hidden="true"></i> {{ lang('ISAAC_SB_DM_HEADER') }}</span>
+								<button type="button" id="isaac_sb_dm_new_btn" class="isaac-sb-dm-new-btn" title="{{ lang('ISAAC_SB_DM_NEW') }}">
+									<i class="icon fa-plus fa-fw" aria-hidden="true"></i>
+								</button>
+							</div>
+							<div id="isaac_sb_dm_search_box" class="isaac-sb-dm-search-box" style="display: none;">
+								<input type="text" id="isaac_sb_dm_search_input" class="inputbox" placeholder="{{ lang('ISAAC_SB_DM_SEARCH_PLACEHOLDER') }}" autocomplete="off" />
+								<div id="isaac_sb_dm_search_results" class="isaac-sb-dm-search-results panel bg1"></div>
+							</div>
+							<ul id="isaac_sb_dm_list" class="isaac-sb-dm-list"></ul>
+						</div>
+					{% endif %}
+				</aside>
 
 				<div id="isaac_sb_rooms_resizer" class="isaac-sb-resizer isaac-sb-rooms-resizer" role="separator" aria-orientation="vertical"></div>
 
@@ -138,6 +158,7 @@
 			{% if S_ISAAC_SB_CAN_POST %}
 				<form id="isaac_sb_form" method="post" action="{{ U_ISAAC_SB_SEND }}">
 					<input type="hidden" id="isaac_sb_topic_id" name="topic_id" value="0" />
+					<input type="hidden" id="isaac_sb_dm_user_id" name="dm_user_id" value="0" />
 					<div id="isaac_sb_smilies_panel" class="isaac-sb-smilies-panel" style="display: none;"></div>
 					<div class="isaac-sb-toolbar">
 						{% if S_ISAAC_SB_REGISTERED %}
@@ -240,6 +261,7 @@
 							<i class="icon fa-smile-o fa-fw" aria-hidden="true"></i>
 						</button>
 						<div class="isaac-sb-input-wrap">
+							<div id="isaac_sb_mention_popup" class="isaac-sb-mention-popup panel bg1" style="display: none;"></div>
 							<input type="text" id="isaac_sb_input" name="shout_message" class="inputbox" maxlength="{{ ISAAC_SB_MAX_LENGTH }}" placeholder="{{ lang('ISAAC_SB_PLACEHOLDER') }}" autocomplete="off" />
 							<span id="isaac_sb_counter">0 / {{ ISAAC_SB_MAX_LENGTH }}</span>
 						</div>
@@ -266,6 +288,11 @@
 					<button type="button" class="isaac-sb-act-btn" data-action="mention" title="{{ lang('ISAAC_SB_MENTION') }}" style="display: none;">
 						<i class="icon fa-at fa-fw" aria-hidden="true"></i>
 					</button>
+					{% if S_ISAAC_SB_CAN_BBCODE %}
+						<button type="button" class="isaac-sb-act-btn" data-action="quote" title="{{ lang('ISAAC_SB_QUOTE') }}" style="display: none;">
+							<i class="icon fa-quote-left fa-fw" aria-hidden="true"></i>
+						</button>
+					{% endif %}
 				{% endif %}
 				<button type="button" class="isaac-sb-act-btn" data-action="edit" title="{{ lang('ISAAC_SB_EDIT') }}" style="display: none;">
 					<i class="icon fa-pencil fa-fw" aria-hidden="true"></i>
@@ -276,6 +303,7 @@
 			</span>
 		</div>
 		<div class="isaac-sb-text" data-slot="message"></div>
+		<div class="isaac-sb-reactions-bar" data-slot="reactions" style="display: none;"></div>
 		<div class="isaac-sb-inline-edit" data-slot="edit-box" style="display: none;">
 			<textarea class="inputbox isaac-sb-edit-input" rows="1" maxlength="{{ ISAAC_SB_MAX_LENGTH }}"></textarea>
 			<button type="button" class="button button-secondary isaac-sb-edit-save">{{ lang('ISAAC_SB_SAVE') }}</button>
@@ -286,4 +314,3 @@
 
 <div id="isaac_sb_profile_card" class="isaac-sb-profile-card panel bg1" style="display: none;" role="dialog" aria-hidden="true"></div>
 {% endif %}
-

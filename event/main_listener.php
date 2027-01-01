@@ -54,6 +54,9 @@ class main_listener implements EventSubscriberInterface
 	protected $messages_table;
 
 	/** @var string */
+	protected $reactions_table;
+
+	/** @var string */
 	protected $root_path;
 
 	/** @var string */
@@ -70,6 +73,7 @@ class main_listener implements EventSubscriberInterface
 		user $user,
 		shout_manager $manager,
 		$messages_table,
+		$reactions_table,
 		$root_path,
 		$php_ext
 	)
@@ -84,6 +88,7 @@ class main_listener implements EventSubscriberInterface
 		$this->user = $user;
 		$this->manager = $manager;
 		$this->messages_table = $messages_table;
+		$this->reactions_table = $reactions_table;
 		$this->root_path = $root_path;
 		$this->php_ext = $php_ext;
 	}
@@ -97,6 +102,8 @@ class main_listener implements EventSubscriberInterface
 			'core.ucp_prefs_personal_data'        => 'ucp_prefs_data',
 			'core.ucp_prefs_personal_update_data' => 'ucp_prefs_save',
 			'core.delete_user_after'              => 'delete_user_messages',
+			'core.delete_posts_after'             => 'delete_posts_reactions',
+			'core.viewtopic_modify_post_data'     => 'viewtopic_assign_reactions',
 		];
 	}
 
@@ -122,21 +129,32 @@ class main_listener implements EventSubscriberInterface
 			return;
 		}
 
+		$position = (string) ($this->config['isaac_sb_position'] ?? 'bottom');
+		if ($position === 'hidden')
+		{
+			return;
+		}
+
 		$this->language->add_lang('shoutbox', 'isaac/shoutbox');
 
 		$forum_options = $this->manager->get_forum_select_options();
 
-		$position = (string) ($this->config['isaac_sb_position'] ?? 'bottom');
-		$height = (int) ($this->config['isaac_sb_height'] ?? 350);
+		$height = max(350, min(850, (int) ($this->config['isaac_sb_height'] ?? 400)));
 		$refresh = max(2, (int) ($this->config['isaac_sb_refresh'] ?? 5));
 		$max_length = (int) ($this->config['isaac_sb_max_length'] ?? 500);
 
 		$now = time();
 		$is_registered = ((int) $this->user->data['user_id'] !== ANONYMOUS && empty($this->user->data['is_bot']));
+		$can_dm = ($is_registered
+			&& (bool) $this->config['allow_privmsg']
+			&& (bool) $this->auth->acl_get('u_sendpm')
+			&& (bool) $this->auth->acl_get('u_readpm'));
+
 		$eff = $this->manager->get_effective_user_status();
 		$remaining_sec = ($eff['status'] !== 'online' && $eff['until'] > $now) ? ($eff['until'] - $now) : 0;
 		$status_key = $this->manager->build_ajax_token('isaac_sb_status');
 		$post_key = $this->manager->build_ajax_token('isaac_sb_post');
+		$react_key = $this->manager->build_ajax_token('isaac_sb_react');
 
 		$this->template->assign_vars([
 			'S_ISAAC_SB_ENABLED'         => true,
@@ -146,14 +164,17 @@ class main_listener implements EventSubscriberInterface
 			'S_ISAAC_SB_CAN_BBCODE'      => (bool) $this->auth->acl_get('u_isaac_sb_bbcode'),
 			'S_ISAAC_SB_CAN_QUOTE'       => (bool) $this->auth->acl_get('u_isaac_sb_quote'),
 			'S_ISAAC_SB_REGISTERED'      => $is_registered,
-			'BOARD_URL'                  => generate_board_url() . '/',
+			'S_ISAAC_SB_CAN_DM'          => $can_dm,
 			'ISAAC_SB_FORUM_OPTIONS'     => $forum_options,
+			'ISAAC_SB_REACTIONS_JSON'    => json_encode($this->manager->get_allowed_reactions()),
 			'ISAAC_SB_USER_STATUS'       => $eff['status'],
 			'ISAAC_SB_STATUS_REMAINING'  => $remaining_sec,
 			'ISAAC_SB_STATUS_TIME'       => $status_key['creation_time'],
 			'ISAAC_SB_STATUS_TOKEN'      => $status_key['form_token'],
 			'ISAAC_SB_POST_TIME'         => $post_key['creation_time'],
 			'ISAAC_SB_POST_TOKEN'        => $post_key['form_token'],
+			'ISAAC_SB_REACT_TIME'        => $react_key['creation_time'],
+			'ISAAC_SB_REACT_TOKEN'       => $react_key['form_token'],
 			'ISAAC_SB_HEIGHT'            => $height,
 			'ISAAC_SB_REFRESH'           => $refresh * 1000,
 			'ISAAC_SB_MAX_LENGTH'        => $max_length,
@@ -170,6 +191,39 @@ class main_listener implements EventSubscriberInterface
 			'U_ISAAC_SB_SMILIES'         => $this->helper->route('isaac_shoutbox_smilies'),
 			'U_ISAAC_SB_STATUS'          => $this->helper->route('isaac_shoutbox_status'),
 			'U_ISAAC_SB_TYPING'          => $this->helper->route('isaac_shoutbox_typing'),
+			'U_ISAAC_SB_MENTION_SEARCH'  => $this->helper->route('isaac_shoutbox_mention_search'),
+			'U_ISAAC_SB_REACT'           => $this->helper->route('isaac_shoutbox_react'),
+			'U_ISAAC_SB_DM_LIST'         => $this->helper->route('isaac_shoutbox_dm_list'),
+		]);
+	}
+
+	public function viewtopic_assign_reactions($event)
+	{
+		if (!$this->auth->acl_get('u_isaac_sb_view'))
+		{
+			return;
+		}
+
+		$post_list = (array) $event['post_list'];
+		if (empty($post_list))
+		{
+			return;
+		}
+
+		$this->language->add_lang('shoutbox', 'isaac/shoutbox');
+
+		$is_registered = ((int) $this->user->data['user_id'] !== ANONYMOUS && empty($this->user->data['is_bot']));
+		$reactions_map = $this->manager->get_reactions_for_targets(1, $post_list);
+		$react_key = $this->manager->build_ajax_token('isaac_sb_react');
+
+		$this->template->assign_vars([
+			'S_ISAAC_SB_VT_REACTIONS'    => true,
+			'S_ISAAC_SB_VT_CAN_REACT'    => $is_registered,
+			'ISAAC_SB_VT_REACTIONS_DATA' => json_encode($reactions_map),
+			'ISAAC_SB_VT_ALLOWED_EMOJIS' => json_encode($this->manager->get_allowed_reactions()),
+			'ISAAC_SB_REACT_TIME'        => $react_key['creation_time'],
+			'ISAAC_SB_REACT_TOKEN'       => $react_key['form_token'],
+			'U_ISAAC_SB_REACT'           => $this->helper->route('isaac_shoutbox_react'),
 		]);
 	}
 
@@ -263,6 +317,9 @@ class main_listener implements EventSubscriberInterface
 
 		$where = ' WHERE ' . $this->db->sql_in_set('user_id', $user_ids);
 
+		$sql = 'DELETE FROM ' . $this->reactions_table . $where;
+		$this->db->sql_query($sql);
+
 		if ($event['mode'] === 'retain')
 		{
 			$sql = 'UPDATE ' . $this->messages_table . ' SET user_id = ' . ANONYMOUS . $where;
@@ -273,5 +330,18 @@ class main_listener implements EventSubscriberInterface
 		}
 		$this->db->sql_query($sql);
 	}
-}
 
+	public function delete_posts_reactions($event)
+	{
+		$post_ids = array_map('intval', (array) $event['post_ids']);
+		if (empty($post_ids))
+		{
+			return;
+		}
+
+		$sql = 'DELETE FROM ' . $this->reactions_table . '
+			WHERE target_type = 1
+				AND ' . $this->db->sql_in_set('target_id', $post_ids);
+		$this->db->sql_query($sql);
+	}
+}

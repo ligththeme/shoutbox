@@ -68,3 +68,18 @@ isaac_shoutbox_typing:
     path: /shoutbox/typing
     defaults: { _controller: isaac.shoutbox.controller.main:update_typing }
     methods: [POST]
+
+isaac_shoutbox_mention_search:
+    path: /shoutbox/mention-search
+    defaults: { _controller: isaac.shoutbox.controller.main:mention_search }
+    methods: [GET]
+
+isaac_shoutbox_react:
+    path: /shoutbox/react
+    defaults: { _controller: isaac.shoutbox.controller.main:toggle_reaction }
+    methods: [POST]
+
+isaac_shoutbox_dm_list:
+    path: /shoutbox/dm-list
+    defaults: { _controller: isaac.shoutbox.controller.main:fetch_dm_conversations }
+    methods: [GET]

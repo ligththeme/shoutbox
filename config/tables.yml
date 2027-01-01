@@ -1,2 +1,3 @@
 parameters:
     isaac.shoutbox.tables.messages: '%core.table_prefix%isaac_shoutbox_messages'
+    isaac.shoutbox.tables.reactions: '%core.table_prefix%isaac_shoutbox_reactions'

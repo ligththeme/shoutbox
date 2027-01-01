@@ -3,8 +3,8 @@
 	"type": "phpbb-extension",
 	"description": "Real-time AJAX Shoutbox extension for phpBB 3.3",
 	"homepage": "https://real.gamer.free",
-	"version": "1.1.2",
-	"time": "2026-12-28",
+	"version": "1.2.0",
+	"time": "2026-12-31",
 	"license": "GPL-2.0-only",
 	"authors": [
 		{
@@ -20,7 +20,7 @@
 	"extra": {
 		"display-name": "Shoutbox",
 		"soft-require": {
-			"phpbb/phpbb": ">=3.3.20,<4.0.0@dev"
+			"phpbb/phpbb": ">=3.3.0,<4.0.0@dev"
 		}
 	}
 }

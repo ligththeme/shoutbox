@@ -12,6 +12,7 @@ services:
             - '@language'
             - '@user'
             - '%isaac.shoutbox.tables.messages%'
+            - '%isaac.shoutbox.tables.reactions%'
 
     isaac.shoutbox.acp_helper:
         class: isaac\shoutbox\core\acp_helper
@@ -36,6 +37,7 @@ services:
             - '@dbal.conn'
             - '@dispatcher'
             - '@language'
+            - '@notification_manager'
             - '@request'
             - '@template'
             - '@user'
@@ -56,6 +58,7 @@ services:
             - '@user'
             - '@isaac.shoutbox.manager'
             - '%isaac.shoutbox.tables.messages%'
+            - '%isaac.shoutbox.tables.reactions%'
             - '%core.root_path%'
             - '%core.php_ext%'
         tags:
@@ -69,7 +72,18 @@ services:
             - '@log'
             - '@user'
             - '%isaac.shoutbox.tables.messages%'
+            - '%isaac.shoutbox.tables.reactions%'
         calls:
             - [set_name, [isaac.shoutbox.cron.task.prune]]
         tags:
             - { name: cron.task }
+
+    isaac.shoutbox.notification.type.mention:
+        class: isaac\shoutbox\notification\type\mention
+        shared: false
+        parent: notification.type.base
+        calls:
+            - [set_controller_helper, ['@controller.helper']]
+            - [set_user_loader, ['@user_loader']]
+        tags:
+            - { name: notification.type }

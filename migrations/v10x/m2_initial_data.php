@@ -21,7 +21,7 @@ class m2_initial_data extends \phpbb\db\migration\migration
 	{
 		$data = [
 			['config.add', ['isaac_sb_position', 'bottom']],
-			['config.add', ['isaac_sb_height', 350]],
+			['config.add', ['isaac_sb_height', 400]],
 			['config.add', ['isaac_sb_refresh', 5]],
 			['config.add', ['isaac_sb_flood_interval', 3]],
 			['config.add', ['isaac_sb_max_length', 500]],

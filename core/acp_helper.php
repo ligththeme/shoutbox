@@ -89,7 +89,11 @@ class acp_helper
 			$this->db->sql_query($sql);
 			$deleted = (int) $this->db->sql_affectedrows();
 
-			$this->log->add('admin', $this->user->data['user_id'], $this->user->ip, 'LOG_ISAAC_SB_PURGED', false, [$deleted]);
+			$reactions_table = str_replace('_messages', '_reactions', $this->messages_table);
+			$sql = 'DELETE FROM ' . $reactions_table . ' WHERE target_type = 0';
+			$this->db->sql_query($sql);
+
+			$this->log->add('admin', $this->user->data['user_id'], $this->user->ip, 'LOG_ISAAC_SB_PURGED', false, array($deleted));
 			trigger_error($this->language->lang('ACP_ISAAC_SB_PURGED_SUCCESS', $deleted) . adm_back_link($u_action));
 		}
 
@@ -101,13 +105,14 @@ class acp_helper
 			}
 
 			$position = $this->request->variable('isaac_sb_position', 'bottom');
-			if (!in_array($position, ['top', 'bottom'], true))
+			if (!in_array($position, array('top', 'bottom', 'hidden'), true))
 			{
 				$position = 'bottom';
 			}
 
-			$height = max(120, min(800, $this->request->variable('isaac_sb_height', 350)));
+			$height = max(350, min(850, $this->request->variable('isaac_sb_height', 400)));
 			$refresh = max(2, min(60, $this->request->variable('isaac_sb_refresh', 5)));
+			$online_limit = max(20, min(500, $this->request->variable('isaac_sb_online_limit', 100)));
 			$flood = max(0, min(300, $this->request->variable('isaac_sb_flood_interval', 3)));
 			$max_length = max(50, min(5000, $this->request->variable('isaac_sb_max_length', 500)));
 			$dateformat = trim($this->request->variable('isaac_sb_dateformat', '|M d Y| H:i', true));
@@ -116,25 +121,48 @@ class acp_helper
 				$dateformat = '|M d Y| H:i';
 			}
 
+			$reactions_raw = trim($this->request->variable('isaac_sb_reactions', '', true));
+			$parts = preg_split('/[\s,]+/u', $reactions_raw, -1, PREG_SPLIT_NO_EMPTY);
+			$clean_hex = array();
+			foreach ($parts as $item)
+			{
+				$item = trim((string) $item);
+				if ($item === '' || mb_strlen($item, 'UTF-8') > 16)
+				{
+					continue;
+				}
+				$hex = $this->encode_emoji_hex($item);
+				if ($hex !== '' && strlen($hex) <= 64 && !in_array($hex, $clean_hex, true))
+				{
+					$clean_hex[] = $hex;
+				}
+				if (count($clean_hex) >= 24)
+				{
+					break;
+				}
+			}
+			$reactions_saved = implode(' ', $clean_hex);
+
 			$prune_enable = $this->request->variable('isaac_sb_prune_enable', 0) ? 1 : 0;
 			$prune_days = max(1, min(3650, $this->request->variable('isaac_sb_prune_days', 30)));
 
 			$this->config->set('isaac_sb_position', $position);
 			$this->config->set('isaac_sb_height', $height);
 			$this->config->set('isaac_sb_refresh', $refresh);
+			$this->config->set('isaac_sb_online_limit', $online_limit);
 			$this->config->set('isaac_sb_flood_interval', $flood);
 			$this->config->set('isaac_sb_max_length', $max_length);
 			$this->config->set('isaac_sb_dateformat', $dateformat);
+			$this->config->set('isaac_sb_reactions', $reactions_saved);
 			$this->config->set('isaac_sb_prune_enable', $prune_enable);
 			$this->config->set('isaac_sb_prune_days', $prune_days);
 
 			$this->log->add('admin', $this->user->data['user_id'], $this->user->ip, 'LOG_ISAAC_SB_SETTINGS_UPDATED');
 			trigger_error($this->language->lang('CONFIG_UPDATED') . adm_back_link($u_action));
 		}
-
 		$current_format = (string) ($this->config['isaac_sb_dateformat'] ?? '|M d Y| H:i');
 		$dateformats = $this->language->lang_raw('dateformats');
-		$dateformats = is_array($dateformats) ? $dateformats : [];
+		$dateformats = is_array($dateformats) ? $dateformats : array();
 
 		$options_html = '';
 		foreach ($dateformats as $format => $null)
@@ -151,18 +179,79 @@ class acp_helper
 		$is_custom = !isset($dateformats[$current_format]);
 		$options_html .= '<option value="custom"' . ($is_custom ? ' selected="selected"' : '') . '>' . $this->language->lang('CUSTOM_DATEFORMAT') . '</option>';
 
-		$this->template->assign_vars([
+		$stored_reactions = (string) ($this->config['isaac_sb_reactions'] ?? '1f44d 2764-fe0f 1f602 1f62e 1f622 1f525 1f44f 1f44e');
+		$display_emojis = array();
+		if ($stored_reactions !== '')
+		{
+			foreach (preg_split('/[\s,]+/u', $stored_reactions, -1, PREG_SPLIT_NO_EMPTY) as $token)
+			{
+				$decoded = $this->decode_emoji_hex($token);
+				if ($decoded !== '')
+				{
+					$display_emojis[] = $decoded;
+				}
+			}
+		}
+
+		$this->template->assign_vars(array(
 			'U_ACTION'                      => $u_action,
 			'ISAAC_SB_POSITION'             => (string) ($this->config['isaac_sb_position'] ?? 'bottom'),
-			'ISAAC_SB_HEIGHT'               => (int) ($this->config['isaac_sb_height'] ?? 350),
+			'ISAAC_SB_HEIGHT'               => max(350, min(850, (int) ($this->config['isaac_sb_height'] ?? 400))),
 			'ISAAC_SB_REFRESH'              => (int) ($this->config['isaac_sb_refresh'] ?? 5),
+			'ISAAC_SB_ONLINE_LIMIT'         => (int) ($this->config['isaac_sb_online_limit'] ?? 100),
 			'ISAAC_SB_FLOOD_INTERVAL'       => (int) ($this->config['isaac_sb_flood_interval'] ?? 3),
 			'ISAAC_SB_MAX_LENGTH'           => (int) ($this->config['isaac_sb_max_length'] ?? 500),
 			'ISAAC_SB_DATEFORMAT'           => $current_format,
 			'S_ISAAC_SB_DATEFORMAT_OPTIONS' => $options_html,
 			'S_ISAAC_SB_CUSTOM_DATEFORMAT'  => $is_custom,
+			'ISAAC_SB_REACTIONS'            => implode(' ', $display_emojis),
 			'S_ISAAC_SB_PRUNE_ENABLE'       => (bool) ($this->config['isaac_sb_prune_enable'] ?? false),
 			'ISAAC_SB_PRUNE_DAYS'           => (int) ($this->config['isaac_sb_prune_days'] ?? 30),
-		]);
+		));
+	}
+
+	protected function encode_emoji_hex($str)
+	{
+		$utf32 = @iconv('UTF-8', 'UTF-32BE', (string) $str);
+		if ($utf32 === false || $utf32 === '')
+		{
+			return '';
+		}
+		$codes = unpack('N*', $utf32);
+		if (empty($codes))
+		{
+			return '';
+		}
+		$hex_parts = array();
+		foreach ($codes as $cp)
+		{
+			$hex_parts[] = dechex((int) $cp);
+		}
+		return implode('-', $hex_parts);
+	}
+
+	protected function decode_emoji_hex($hex)
+	{
+		$hex = trim((string) $hex);
+		if ($hex === '')
+		{
+			return '';
+		}
+		if (!preg_match('/^[0-9a-fA-F]{1,6}(-[0-9a-fA-F]{1,6})*$/', $hex))
+		{
+			return $hex;
+		}
+		$bin = '';
+		foreach (explode('-', $hex) as $part)
+		{
+			$cp = hexdec($part);
+			if ($cp <= 0 || $cp > 0x10FFFF)
+			{
+				return '';
+			}
+			$bin .= pack('N', $cp);
+		}
+		$utf8 = @iconv('UTF-32BE', 'UTF-8', $bin);
+		return ($utf8 !== false) ? $utf8 : '';
 	}
 }

@@ -1,0 +1,143 @@
+{% if S_ISAAC_SB_VT_REACTIONS %}
+<div class="isaac-sb-vt-reactions-bar" data-post-id="{{ postrow.POST_ID }}"></div>
+{% if postrow.S_LAST_ROW %}
+<script>
+(function () {
+	var reactionsMap = {{ ISAAC_SB_VT_REACTIONS_DATA }};
+	var allowedEmojis = {{ ISAAC_SB_VT_ALLOWED_EMOJIS }};
+	var canReact = {{ S_ISAAC_SB_VT_CAN_REACT ? 'true' : 'false' }};
+	var reactUrl = '{{ U_ISAAC_SB_REACT|e("js") }}';
+	var reactTime = '{{ ISAAC_SB_REACT_TIME|e("js") }}';
+	var reactToken = '{{ ISAAC_SB_REACT_TOKEN|e("js") }}';
+	var addTitle = '{{ lang("ISAAC_SB_ADD_REACTION")|e("js") }}';
+	var errTitle = '{{ lang("ISAAC_SB_ERROR_TITLE")|e("js") }}';
+
+	if (!Array.isArray(allowedEmojis) || !allowedEmojis.length) {
+		return;
+	}
+
+	function renderBar(bar, postId) {
+		var list = reactionsMap[postId] || [];
+		bar.innerHTML = '';
+
+		for (var i = 0; i < list.length; i++) {
+			(function (item) {
+				var pill = document.createElement('button');
+				pill.type = 'button';
+				pill.className = 'isaac-sb-react-pill' + (item.me ? ' is-me' : '');
+				if (!canReact) {
+					pill.disabled = true;
+				}
+				var em = document.createElement('span');
+				em.className = 'isaac-sb-react-emoji';
+				em.textContent = item.emoji;
+				var cnt = document.createElement('span');
+				cnt.className = 'isaac-sb-react-count';
+				cnt.textContent = item.count;
+				pill.appendChild(em);
+				pill.appendChild(cnt);
+
+				if (canReact) {
+					pill.addEventListener('click', function () {
+						sendReaction(bar, postId, item.emoji);
+					});
+				}
+				bar.appendChild(pill);
+			})(list[i]);
+		}
+
+		if (canReact) {
+			var wrap = document.createElement('div');
+			wrap.className = 'isaac-sb-react-add-wrap';
+
+			var addBtn = document.createElement('button');
+			addBtn.type = 'button';
+			addBtn.className = 'isaac-sb-react-add-btn';
+			addBtn.title = addTitle;
+			addBtn.textContent = '+😊';
+
+			var picker = document.createElement('div');
+			picker.className = 'isaac-sb-react-picker';
+			picker.style.display = 'none';
+
+			for (var j = 0; j < allowedEmojis.length; j++) {
+				(function (emoji) {
+					var opt = document.createElement('button');
+					opt.type = 'button';
+					opt.className = 'isaac-sb-react-opt';
+					opt.textContent = emoji;
+					opt.addEventListener('click', function (e) {
+						e.stopPropagation();
+						picker.style.display = 'none';
+						sendReaction(bar, postId, emoji);
+					});
+					picker.appendChild(opt);
+				})(allowedEmojis[j]);
+			}
+
+			addBtn.addEventListener('click', function (e) {
+				e.stopPropagation();
+				var all = document.querySelectorAll('.isaac-sb-vt-reactions-bar .isaac-sb-react-picker');
+				for (var k = 0; k < all.length; k++) {
+					if (all[k] !== picker) {
+						all[k].style.display = 'none';
+					}
+				}
+				picker.style.display = (picker.style.display === 'none') ? 'flex' : 'none';
+			});
+
+			wrap.appendChild(addBtn);
+			wrap.appendChild(picker);
+			bar.appendChild(wrap);
+		}
+	}
+
+	function sendReaction(bar, postId, emoji) {
+		var body = 'target_type=1&target_id=' + encodeURIComponent(postId)
+			+ '&emoji=' + encodeURIComponent(emoji)
+			+ '&creation_time=' + encodeURIComponent(reactTime)
+			+ '&form_token=' + encodeURIComponent(reactToken);
+
+		var xhr = new XMLHttpRequest();
+		xhr.open('POST', reactUrl, true);
+		xhr.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded; charset=UTF-8');
+		xhr.setRequestHeader('X-Requested-With', 'XMLHttpRequest');
+		xhr.onreadystatechange = function () {
+			if (xhr.readyState !== 4) {
+				return;
+			}
+			try {
+				var res = JSON.parse(xhr.responseText);
+				if (xhr.status === 200 && res && res.status === 'ok') {
+					if (res.react_token) {
+						reactTime = res.react_token.creation_time;
+						reactToken = res.react_token.form_token;
+					}
+					reactionsMap[postId] = res.reactions || [];
+					renderBar(bar, postId);
+				} else if (window.phpbb && typeof window.phpbb.alert === 'function') {
+					window.phpbb.alert(errTitle, (res && res.message) ? res.message : 'Error');
+				}
+			} catch (err) {}
+		};
+		xhr.send(body);
+	}
+
+	document.addEventListener('click', function () {
+		var all = document.querySelectorAll('.isaac-sb-vt-reactions-bar .isaac-sb-react-picker');
+		for (var k = 0; k < all.length; k++) {
+			all[k].style.display = 'none';
+		}
+	});
+
+	var bars = document.querySelectorAll('.isaac-sb-vt-reactions-bar');
+	for (var i = 0; i < bars.length; i++) {
+		var pid = parseInt(bars[i].getAttribute('data-post-id'), 10);
+		if (pid > 0) {
+			renderBar(bars[i], pid);
+		}
+	}
+})();
+</script>
+{% endif %}
+{% endif %}

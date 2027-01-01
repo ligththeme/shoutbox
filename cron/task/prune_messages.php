@@ -33,12 +33,16 @@ class prune_messages extends base
 	/** @var string */
 	protected $messages_table;
 
+	/** @var string */
+	protected $reactions_table;
+
 	public function __construct(
 		config $config,
 		driver_interface $db,
 		log $log,
 		user $user,
-		$messages_table
+		$messages_table,
+		$reactions_table
 	)
 	{
 		$this->config = $config;
@@ -46,6 +50,7 @@ class prune_messages extends base
 		$this->log = $log;
 		$this->user = $user;
 		$this->messages_table = $messages_table;
+		$this->reactions_table = $reactions_table;
 	}
 
 	public function run()
@@ -53,10 +58,30 @@ class prune_messages extends base
 		$days = max(1, (int) ($this->config['isaac_sb_prune_days'] ?? 7));
 		$cutoff = time() - ($days * 86400);
 
-		$sql = 'DELETE FROM ' . $this->messages_table . '
+		$sql = 'SELECT msg_id
+			FROM ' . $this->messages_table . '
 			WHERE created_at < ' . (int) $cutoff;
-		$this->db->sql_query($sql);
-		$deleted_count = (int) $this->db->sql_affectedrows();
+		$result = $this->db->sql_query($sql);
+		$pruned_ids = array();
+		while ($row = $this->db->sql_fetchrow($result))
+		{
+			$pruned_ids[] = (int) $row['msg_id'];
+		}
+		$this->db->sql_freeresult($result);
+
+		$deleted_count = 0;
+		if (!empty($pruned_ids))
+		{
+			$sql = 'DELETE FROM ' . $this->reactions_table . '
+				WHERE target_type = 0
+					AND ' . $this->db->sql_in_set('target_id', $pruned_ids);
+			$this->db->sql_query($sql);
+
+			$sql = 'DELETE FROM ' . $this->messages_table . '
+				WHERE ' . $this->db->sql_in_set('msg_id', $pruned_ids);
+			$this->db->sql_query($sql);
+			$deleted_count = (int) $this->db->sql_affectedrows();
+		}
 
 		if ($deleted_count > 0)
 		{
